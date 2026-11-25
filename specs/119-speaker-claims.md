@@ -3,8 +3,8 @@
 > **Status:** 📝 Draft (2026-11-24). Phase 0 spike done; results in
 > [Phase 0 spike](#phase-0-spike-2026-11-24)
 > **Created:** 2026-11-24
-> **Updated:** 2026-11-24
-> **Priority:** Medium. Depth for the connector and the entity pages; it
+> **Updated:** 2026-11-25
+> **Priority:** Medium. Depth for the connector; it
 > does not fix activation (spec #111), which stays the first priority.
 > **Related:** [#28 corpus-search-and-entities](28-corpus-search-and-entities.md)
 > (entities, mentions, `list_quotes_by`), [#81 live-wikidata-entity-linking](81-live-wikidata-entity-linking.md)
@@ -14,7 +14,8 @@
 > [#96 prompt-injection-hardening](96-prompt-injection-hardening.md),
 > [#53 eval-runs-and-summary-rubric](53-eval-runs-and-summary-rubric.md),
 > [#100 quote-ranking-and-featured-quotes](100-quote-ranking-and-featured-quotes.md)
-> (the public gate), [#111 product-health-metrics](111-product-health-metrics.md)
+> (the public gate), [#120 summary-quotes-public](120-summary-quotes-public.md)
+> (checked summary quotes on public pages), [#111 product-health-metrics](111-product-health-metrics.md)
 
 ---
 
@@ -36,8 +37,7 @@ transcript.
 
 Claims are a layer on the entity system that already exists. There is
 no second entity store, no graph database and no separate "graph
-engine" package. Two questions become answerable, first over MCP and
-then on entity pages:
+engine" package. Two questions become answerable over MCP:
 
 - **What does X say?** Every claim by a speaker, grouped by what it is
   about.
@@ -179,7 +179,68 @@ time and would demote real predictions. It is stored, not acted on.
 6. At $0.014 per audio-hour there is room for a second pass (a checker
    on attribution and faithfulness) inside a $0.03 budget.
 
+## Tagged summary quotes compared (2026-11-25)
+
+Spec #120 puts the summary's Best Quotes on public pages, each checked
+against the transcript and the speaker. That raised the question of
+whether tagging those quotes with targets and stance could replace
+claim extraction.
+
+**Method.** The same 16 episodes. Each summary's Best Quotes were
+located in the transcript and tagged by the same Flash model with a
+claim sentence, a kind, and targets with stance. The result was compared
+with the 252 kept claims of the second spike run. Tag quality was only
+skimmed (12 samples), not judged.
+
+| Measure | Tagged summary quotes | Extracted claims |
+|---|---|---|
+| Items | 79 (5 per episode, whatever its length) | 252 (about 16 per episode) |
+| Usable as a position | 65 | 252 |
+| Cost per audio-hour | $0.0015 as a separate call; about nothing inside the summarizer call | $0.014 |
+| Distinct targets | 96 | 238 |
+| Targets with 3 or more statements | 6 | 25 |
+| Targets with 2 or more speakers | 12 | 32 |
+| Anthropic | 6 statements, 5 speakers | 20 statements, 12 speakers |
+| OpenAI | 6 statements, 4 speakers | 16 statements, 9 speakers |
+| Google | 3 statements, 3 speakers | 10 statements, 5 speakers |
+
+Of the 79 quotes, 7 could not be located by the spike's matcher and 7
+were not positions: jokes, colour, or the speaker quoting someone else.
+The two-hour episodes get 5 quotes against about 20 claims. One topic,
+open-source AI, has 9 claims from 5 speakers and no quote. Only 40 of
+the 252 claims (16%) sit on a passage the summary quoted.
+
+**A first recall figure.** Of the 65 quotes that are positions, the
+claim extractor found 41 (63%). The summarizer picked these as the
+episode's best lines, so they stand in for "important positions". On
+that proxy the extractor is below the 70% recall gate in §5.
+
+**What this changes.**
+
+1. Tagged quotes are too thin to answer "what do people say about Y" on
+   their own, and cannot answer "everything this guest said". Claim
+   extraction stays in the plan.
+2. Tagged quotes are nearly free and ride on spec #120's checks, so they
+   ship first (Phase 1 below). Across the whole corpus, 5 per episode
+   should be enough for the most-discussed entities.
+3. Summary quotes become a standing recall test for the extractor: a
+   position quote with no claim on its passage is a miss.
+4. Public entity and person pages show spec #120's checked quotes, not
+   claims. This spec no longer plans its own public page sections.
+
 ## Design
+
+### 0. Tags on summary quotes
+
+The summarizer writes, for each Best Quote, whether it is a position,
+and if so a claim sentence, a kind, and up to three targets with stance.
+The tags are stored with the checked quote (spec #120's
+`public_summary_quotes` table once its Phase 2 builds it). Targets
+resolve like claim targets in §2: lookup only, never a new entity. A
+quote that fails spec #120's two checks carries no tags anywhere.
+
+The MCP tools in §4 read tagged quotes and claims as one list. When a
+claim's evidence overlaps a tagged quote, the two are one row.
 
 ### 1. Data model
 
@@ -301,24 +362,21 @@ unhedged, at least 30 days apart and of opposite stance, and the tool
 returns both quotes side by side. It never uses the word
 "contradiction".
 
-**Entity pages, later.** A person page gains "What they say", grouped
-by target. A company, product or topic page gains "What people say",
-split by stance with speaker counts. The transcript quote and the audio
-jump lead; the claim sentence is the label. Public pages show a claim
-only when it passes the public gate of spec #100 (named speaker linked
-to a person entity, not a sponsor read, entity not hidden).
+**Public pages.** Not in this spec. Person and entity pages show the
+checked summary quotes of spec #120, which may use the tags from §0 to
+group them by target and stance. Claims stay behind the connector.
 
 ### 5. Quality gates
 
 A golden set of 100 hand-judged claims from the spike's 16 episodes is
 kept in `data/evals` and run through the eval harness (spec #53).
-Thresholds before any phase after 1 ships:
+Thresholds before Phase 3 ships:
 
 | Metric | Gate |
 |---|---|
 | Right speaker, a real claim, stated faithfully | ≥ 95% (spike: 98% on 89 kept claims with the second prompt) |
 | Stance right, of correct claims | ≥ 95% |
-| Recall against a hand-made list of each episode's main positions, 5 episodes | ≥ 70% |
+| Recall: share of the summary's position quotes that have a claim on the same passage | ≥ 70% (spike: 63%, 41 of 65) |
 | Cost | ≤ $0.03 per audio-hour, checker pass included |
 
 If the single pass cannot reach 95%, add a checker pass: a second call
@@ -355,17 +413,19 @@ episodes, three repeats on the ones that move.
 | Phase | Deliverable | Ships to users |
 |---|---|---|
 | 0 | The spike above and this spec | No |
-| 1 | Tables, repository, `extract-claims` stage with the four checks, `thestill claims` CLI, golden set and eval; run on the 16 spike episodes plus 50 more across genres | No |
-| 2 | MCP tools `list_claims_by` and `list_claims_about`; curation and reprocess hooks; backfill of the last 90 days | Yes, connector only |
-| 3 | Entity page sections behind the #100 public gate; stance over time in MCP | Yes |
+| 1 | Tags on summary quotes (§0): summarizer prompt change, storage with the checked quote, target lookup; `list_claims_about` and `list_claims_by` over tagged quotes. Needs spec #120 Phase 2's table | Yes, connector only |
+| 2 | Tables, repository, `extract-claims` stage with the four checks, `thestill claims` CLI, golden set and eval with the summary-quote recall test; run on the 16 spike episodes plus 50 more across genres | No |
+| 3 | Claims join the MCP tools; curation and reprocess hooks; backfill of the last 90 days; stance over time | Yes, connector only |
 
-Phase 2 starts only when Phase 1 meets the gates in §5.
+Phase 1's prompt change follows the 10-random-episodes rule, because it
+touches the summarizer. Phase 3 starts only when Phase 2 meets the gates
+in §5. Phase 2 is worth starting only if Phase 1 gets used: if connector
+calls to the two tools stay near zero for a month, stop.
 
 ## Open questions
 
 1. **Which Scorecard number is this for?** The honest answer today is
-   connector days and public entity-page traffic, not activation. If
-   neither moves within a month of Phase 2, stop before Phase 3.
+   connector days, not activation. Phase 1 is the cheap test of that.
 2. **Factual assertions.** A third of the spike's claims are news
    read-outs ("Anthropic settled for $1.5 billion"). They are true to
    the transcript but are not a position. Keep them, or restrict v1 to
