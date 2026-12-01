@@ -183,7 +183,8 @@ Async mode is enabled by the caller: the CLI uses async (polling or webhook), wh
 
 - Sends audio to your self-hosted Dalston server for transcription
 - Supports speaker diarization
-- `DALSTON_BASE_URL` is required; `DALSTON_API_KEY` and `DALSTON_MODEL` are optional
+- `DALSTON_BASE_URL`, `DALSTON_API_KEY`, and `DALSTON_MODEL` are all optional;
+  `DALSTON_BASE_URL` defaults to `http://localhost:8000` when unset
 - Audio never leaves your infrastructure
 
 ## Common Configuration
