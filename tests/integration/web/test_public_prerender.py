@@ -747,7 +747,7 @@ def test_help_pages_have_their_content_in_the_html(site, app_state, path):
     assert len({site.get(path, headers={"User-Agent": ua}).text for ua in USER_AGENTS}) == 1
 
 
-def test_connector_guide_is_not_server_written_without_a_base_url(app_state):
+def test_connector_guide_is_not_server_written_without_a_base_url(app_state, static_dir):
     """With no PUBLIC_BASE_URL the connector address would be a bare "/mcp":
     the page is left to the client, which knows its own origin."""
     app_state.config.public_base_url = ""
