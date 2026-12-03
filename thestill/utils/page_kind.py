@@ -28,7 +28,7 @@ PublicPageKind = Literal["landing", "top", "podcast", "episode", "entity", "shar
 
 # What ``users.signup_source`` may hold. Legal pages, the Claude guide and
 # every non-public path collapse to "direct".
-SIGNUP_SOURCES: Final = ("landing", "top", "podcast", "episode", "entity", "share", "direct")
+SIGNUP_SOURCES: Final = ("landing", "top", "podcast", "episode", "entity", "share", "edition", "direct")
 
 _ENTITY_TYPES: Final = frozenset({"person", "company", "product", "topic"})
 

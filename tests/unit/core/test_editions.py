@@ -82,6 +82,11 @@ def test_topic_is_optional():
         ((' speaker="Scott Galloway"', ""), "needs speaker"),
         (("Agents are here.\n:::\n", "Agents are here.\n"), "not closed"),
         (("Two hosts disagreed.", ":::note\nhi\n:::"), "only :::quote"),
+        (("date: 2026-12-04", "date: 2026-02-30"), "date is YYYY-MM-DD"),
+        (("the deepest moat.", "the deepest … moat."), "two quotes"),
+        (("the deepest moat.", "the deepest... moat."), "two quotes"),
+        (("I think Nvidia", "I think [the chip company everyone talks about]"), "more than 3 words"),
+        (("Two hosts disagreed.", '> "Nvidia is done." — Someone'), "not a > blockquote"),
     ],
 )
 def test_rejects_malformed_files(change, message):
@@ -95,6 +100,19 @@ def test_an_edition_quotes_someone():
     head = EDITION.split("## The argument")[0]
     with pytest.raises(EditionFormatError, match="at least one"):
         parse_edition(head + "Just prose.\n")
+
+
+def test_a_short_bracket_is_allowed():
+    edition = parse_edition(EDITION.replace("I think Nvidia", "I think [Nvidia]"))
+    assert edition.quotes[0].text.startswith("I think [Nvidia] has built")
+
+
+def test_parse_edition_date():
+    from thestill.core.editions import parse_edition_date
+
+    assert parse_edition_date("2026-12-04") == date(2026, 12, 4)
+    for bad in ("2026-99-99", "2026-02-30", "2026-1-1", "", "tomorrow"):
+        assert parse_edition_date(bad) is None
 
 
 @pytest.mark.parametrize("value, seconds", [("0:05", 5), ("20:56", 1256), ("1:13:53", 4433)])

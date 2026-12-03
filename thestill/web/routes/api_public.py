@@ -47,6 +47,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from structlog import get_logger
 
+from ...core.editions import SERIES_RE as _SERIES_RE
+from ...core.editions import parse_edition_date
 from ...models.entities import display_name
 from ...repositories.public_quotes import QuoteFilter, days_ago
 from ...services.analytics_sink import PublicPageView, PublicQuoteShared
@@ -1426,8 +1428,6 @@ def _pick_trending(state: AppState) -> Dict[str, Any]:
 
 _EDITION_TTL_SECONDS = 60.0
 _edition_cache = TtlCache(_EDITION_TTL_SECONDS, max_size=128)
-_EDITION_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_SERIES_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 _EDITIONS_LISTED = 52
 
 
@@ -1446,94 +1446,132 @@ def _edition_ref(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _edition_quote(
-    state: AppState,
-    visibility: PublicVisibility,
-    block: Dict[str, Any],
-    speakers: Dict[str, Dict[str, Any]],
-    episodes: Dict[Tuple[str, str], Any],
-) -> Optional[Dict[str, Any]]:
-    """A checked edition quote as a public quote card, or None when its
-    episode left the public pages or its speaker was hidden since."""
-    key = (block["podcast_slug"], block["episode_slug"])
-    if key not in episodes:
-        episodes[key] = state.repository.get_episode_by_slug(*key)
-    found = episodes[key]
-    if not found:
+def _current_speaker(state: AppState, block: Dict[str, Any], speakers_now: Dict[int, str]) -> Optional[str]:
+    """The entity speaking the quote now: the transcript's speaker for its
+    segment (a spec #110 rename reaches here), when that is the one the
+    edition was checked against or the one it was merged into. None means
+    the quote no longer stands as checked."""
+    stored = str(block["speaker_entity_id"])
+    now = speakers_now.get(int(block["segment_id"]))
+    if now is None:
         return None
-    podcast, episode = found
-    if not visibility.episode_is_public(str(podcast.id), episode):
+    if now == stored:
+        return now
+    merged_into = state.entity_repository.get_entity_redirect(stored)
+    return now if merged_into == now else None
+
+
+def _live_share_id(state: AppState, share_id: Optional[str]) -> Optional[str]:
+    """``share_id`` while its /q link still answers; None once withdrawn."""
+    service = getattr(state, "quote_share_service", None)
+    if not share_id or service is None:
+        return share_id if service is None else None
+    try:
+        return share_id if service.resolve(share_id) is not None else None
+    except ShareGone:
         return None
-    speaker_id = str(block["speaker_entity_id"])
-    if not visibility.entity_is_public(speaker_id):
-        return None
-    ref = speakers.get(speaker_id) or {"name": display_name(block["speaker_name"]), "slug": entity_slug(speaker_id)}
-    return {
-        "text": block["text"],
-        "start_seconds": int(block["start_ms"]) // 1000,
-        "share_id": block.get("share_id"),
-        "speaker": {"name": ref["name"], "slug": ref["slug"]},
-        "about": None,
-        "episode": {
-            "slug": episode.slug,
-            "title": episode.title,
-            "pub_date": _iso(episode.pub_date),
-            "image_url": episode.image_url or podcast.image_url,
-        },
-        "podcast": {"slug": podcast.slug, "title": podcast.title},
-    }
+
+
+def _edition_quotes(
+    state: AppState, visibility: PublicVisibility, blocks: List[Dict[str, Any]]
+) -> Dict[int, Optional[Dict[str, Any]]]:
+    """Each quote block (by position) as a public quote card, or None when
+    it no longer stands: its episode left the public pages, the transcript
+    now gives the words to someone else, or its speaker was hidden."""
+    quotes = [(i, b) for i, b in enumerate(blocks) if b.get("kind") == "quote"]
+    by_episode: Dict[str, Any] = {}
+    speakers: Dict[str, Dict[int, str]] = {}
+    queries = state.entity_repository.public_quote_queries()
+    for _i, block in quotes:
+        episode_id = str(block["episode_id"])
+        if episode_id not in by_episode:
+            by_episode[episode_id] = state.repository.get_episode(episode_id)
+            speakers[episode_id] = {
+                int(row["segment_id"]): str(row["speaker_id"]) for row in queries.segment_speakers(episode_id)
+            }
+    current = {i: _current_speaker(state, b, speakers[str(b["episode_id"])]) for i, b in quotes}
+    refs = _entity_refs(state, visibility, [c for c in current.values() if c])
+    out: Dict[int, Optional[Dict[str, Any]]] = {}
+    for i, block in quotes:
+        found = by_episode[str(block["episode_id"])]
+        speaker_id = current[i]
+        if not found or speaker_id is None or speaker_id not in refs:
+            out[i] = None
+            continue
+        podcast, episode = found
+        if not visibility.episode_is_public(str(podcast.id), episode):
+            out[i] = None
+            continue
+        out[i] = {
+            "text": block["text"],
+            "start_seconds": int(block["start_ms"]) // 1000,
+            "share_id": _live_share_id(state, block.get("share_id")),
+            "speaker": {"name": refs[speaker_id]["name"], "slug": refs[speaker_id]["slug"]},
+            "about": None,
+            "episode": {
+                "slug": episode.slug,
+                "title": episode.title,
+                "pub_date": _iso(episode.pub_date),
+                "image_url": episode.image_url or podcast.image_url,
+            },
+            "podcast": {"slug": podcast.slug, "title": podcast.title},
+        }
+    return out
 
 
 def _build_edition_payload(state: AppState, visibility: PublicVisibility, series: str, day: str) -> Dict[str, Any]:
     service = getattr(state, "edition_service", None)
     row = service.get(series, day) if service is not None else None
-    if row is None or row["status"] != "published":
+    if row is None:
         raise _not_found("Edition")
+    if row["status"] != "published":
+        # Withdrawn (spec #121 A4): gone for good, so search engines drop it.
+        raise HTTPException(status_code=410, detail="This edition was withdrawn.")
     blocks = row.get("blocks") or []
-    speaker_ids = [str(b["speaker_entity_id"]) for b in blocks if b.get("kind") == "quote"]
+    cards = _edition_quotes(state, visibility, blocks)
     topic_id = row.get("topic_entity_id")
-    refs = _entity_refs(state, visibility, [*speaker_ids, *([topic_id] if topic_id else [])])
-    episodes: Dict[Tuple[str, str], Any] = {}
+    topic_refs = _entity_refs(state, visibility, [topic_id] if topic_id else [])
     out: List[Dict[str, Any]] = []
-    for block in blocks:
+    for index, block in enumerate(blocks):
         if block.get("kind") == "markdown":
             out.append({"kind": "markdown", "text": block["text"]})
-            continue
-        quote = _edition_quote(state, visibility, block, refs, episodes)
-        if quote is None:
-            logger.info("edition_quote_withheld", series=series, edition_date=day, episode=block.get("episode_slug"))
-            continue
-        out.append({"kind": "quote", "quote": quote})
+        elif cards.get(index) is not None:
+            out.append({"kind": "quote", "quote": cards[index]})
+        else:
+            logger.info("edition_quote_withheld", series=series, edition_date=day, episode_id=block.get("episode_id"))
     others = [_edition_ref(r) for r in service.list_published(series, limit=6) if r["edition_date"] != day][:5]
     return {
         **_edition_ref(row),
         "published_at": _iso(row.get("published_at")),
         "updated_at": _iso(row.get("updated_at")),
-        "topic": {k: refs[topic_id][k] for k in ("name", "type", "slug")} if topic_id in refs else None,
+        "topic": {k: topic_refs[topic_id][k] for k in ("name", "type", "slug")} if topic_id in topic_refs else None,
         "blocks": out,
         "more": others,
     }
 
 
 def public_edition_payload(state: AppState, series: str, day: str) -> Dict[str, Any]:
-    """One published edition (cached a minute, so a publish shows at once)."""
-    if not _SERIES_RE.match(series) or not _EDITION_DATE_RE.match(day):
+    """One published edition (cached a minute, so a publish shows at once).
+    Raises 404 for none, 410 for a withdrawn one."""
+    if not _SERIES_RE.match(series) or parse_edition_date(day) is None:
         raise _not_found("Edition")
     visibility = get_public_visibility(state)
-    payload = _edition_cache.get_or_compute(
+    status, payload = _edition_cache.get_or_compute(
         ("edition", series, day, visibility.fingerprint()),
         lambda: _try_edition(state, visibility, series, day),
     )
     if payload is None:
-        raise _not_found("Edition")
+        raise HTTPException(status_code=status, detail="Edition not found" if status == 404 else "Edition withdrawn")
     return payload
 
 
-def _try_edition(state: AppState, visibility: PublicVisibility, series: str, day: str) -> Optional[Dict[str, Any]]:
+def _try_edition(
+    state: AppState, visibility: PublicVisibility, series: str, day: str
+) -> Tuple[int, Optional[Dict[str, Any]]]:
     try:
-        return _build_edition_payload(state, visibility, series, day)
-    except HTTPException:
-        return None
+        return 200, _build_edition_payload(state, visibility, series, day)
+    except HTTPException as exc:
+        return exc.status_code, None
 
 
 def public_editions_payload(state: AppState, series: Optional[str] = None) -> Dict[str, Any]:
@@ -1652,6 +1690,11 @@ def _counted_object_id(state: AppState, path: str, kind: str) -> Optional[str]:
         if kind == "entity":
             entity_id = _entity_id_from_path(state.entity_repository, parts[1], parts[2])
             return entity_id if visibility.entity_is_public(entity_id) else None
+        if kind == "edition":
+            # Spec #121: an edition by series/date; the archive pages as ''.
+            if len(parts) < 3:
+                return ""
+            return f"{parts[1]}/{public_edition_payload(state, parts[1], parts[2])['date']}"
     except HTTPException:
         return None
     return None

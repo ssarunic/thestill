@@ -799,6 +799,30 @@ def test_edition_check_passes_a_true_quote_and_names_each_failure(app_state):
     assert not result.ok
 
 
+@pytest.mark.parametrize(
+    "words",
+    [
+        # One word added turns it around; the summary check's 85% would pass it.
+        GALLOWAY_LINE.replace("I think Nvidia", "I think Nvidia has not"),
+        # Words dropped from the middle.
+        GALLOWAY_LINE.replace(" in enterprise computing", ""),
+        # A bracket standing in for more than a few spoken words.
+        "I think [Nvidia] the market is only starting to price it.",
+    ],
+)
+def test_edition_quotes_must_be_word_for_word(app_state, words):
+    _seed_edition_corpus(app_state)
+    (check,) = app_state.edition_service.check(_edition_source(("2:00", "Scott Galloway", words))).quotes
+    assert check.reason == "not_verbatim"
+
+
+def test_a_bracket_may_stand_for_a_spoken_word(app_state):
+    _seed_edition_corpus(app_state)
+    words = GALLOWAY_LINE.replace("I think Nvidia has", "I think [the company] has")
+    (check,) = app_state.edition_service.check(_edition_source(("2:00", "Scott Galloway", words))).quotes
+    assert check.ok, check.reason
+
+
 def test_publish_refuses_when_any_quote_fails(anon, app_state):
     _seed_edition_corpus(app_state)
     result = _publish(
@@ -852,9 +876,27 @@ def test_withdrawn_edition_is_gone(anon, app_state):
     _publish(app_state, _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE)))
     assert app_state.edition_service.withdraw("ai", "2026-12-04", actor=Actor.cli(), reason="test")
     api_public._edition_cache.clear()
-    assert anon.get("/api/public/editions/ai/2026-12-04").status_code == 404
+    assert anon.get("/api/public/editions/ai/2026-12-04").status_code == 410
+    assert anon.get("/api/public/editions/ai/2026-02-30").status_code == 404
+    assert anon.get("/api/public/editions/ai/2026-99-99").status_code == 404
     assert anon.get("/api/public/editions").json()["editions"] == []
     assert anon.get("/api/public/entities/company/nvidia").json()["edition"] is None
+
+
+def test_edition_drops_a_quote_the_transcript_now_gives_to_someone_else(anon, app_state):
+    """A spec #110 speaker fix reaches a published edition: the words are no
+    longer Galloway's, so the quote no longer stands as checked."""
+    _seed_edition_corpus(app_state)
+    _publish(app_state, _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE)))
+    with app_state.repository._get_connection() as conn:  # noqa: SLF001 - fixture write
+        conn.execute(
+            "UPDATE entity_mentions SET entity_id = 'person:ed-elson', speaker = 'Ed Elson' "
+            "WHERE segment_id = 2 AND role = 'speaking'"
+        )
+    clear_public_caches()
+    api_public._edition_cache.clear()
+    body = anon.get("/api/public/editions/ai/2026-12-04").json()
+    assert [b["kind"] for b in body["blocks"]] == ["markdown"]
 
 
 def test_edition_drops_a_quote_whose_speaker_was_hidden_since(anon, app_state):

@@ -43,12 +43,16 @@ from xml.sax.saxutils import escape as xml_escape
 import structlog
 from structlog import get_logger
 
+from ..core.editions import SERIES_RE as _SERIES_RE
+from ..core.editions import parse_edition_date
 from ..utils.user_agent import crawler_family
 from .middleware.rate_limit import allow_public_request
 from .public_access import (
+    CacheMiss,
     EntityIndexFacts,
     PublicVisibility,
     TtlCache,
+    cache_only,
     entity_is_indexable,
     entity_noindex_ids,
     get_public_visibility,
@@ -336,7 +340,11 @@ class ShellRenderer:
                 return HeadTags(status_code=404)
             return self._cached(path, request, lambda: self._entity(parts[1], parts[2]))
         if parts[0] == "who-said-what" and len(parts) <= 3:
-            return self._cached(path, request, lambda: self._edition(parts))
+            if len(parts) >= 2 and not _SERIES_RE.match(parts[1]):
+                return HeadTags(status_code=404)
+            if len(parts) == 3 and parse_edition_date(parts[2]) is None:
+                return HeadTags(status_code=404)
+            return self._from_payload(request, lambda: self._edition(parts))
         # Signed-in app paths and anything unknown: default tags, never indexed.
         return HeadTags()
 
@@ -359,6 +367,19 @@ class ShellRenderer:
         if tags.redirect_path is None:
             self._cache.put(cache_key, tags)
         return tags
+
+    def _from_payload(self, request: "Request", build) -> HeadTags:
+        """Tags built from a payload's own short cache, never kept here, so
+        a publish or withdrawal (spec #121) shows in the head as soon as in
+        the page. Only a payload miss costs an anonymous caller a token."""
+        try:
+            with cache_only():
+                return build()
+        except CacheMiss:
+            pass
+        if not has_valid_session(request) and not allow_public_request(request):
+            raise LookupThrottled()
+        return build()
 
     @staticmethod
     def is_lookup_path(path: str) -> bool:
@@ -439,8 +460,8 @@ class ShellRenderer:
                 edition = public_edition_payload(state, parts[1], parts[2])
             else:
                 listing = public_editions_payload(state, parts[1] if len(parts) == 2 else None)
-        except HTTPException:
-            return HeadTags(status_code=404)
+        except HTTPException as exc:
+            return HeadTags(status_code=410 if exc.status_code == 410 else 404)
         if len(parts) < 3:
             path = "/" + "/".join(parts)
             return HeadTags(
@@ -453,8 +474,11 @@ class ShellRenderer:
                 index=bool(listing["editions"]),
             )
         author = operator_value("operator_name")
+        # Published early (a Friday edition on Thursday) is still modified on
+        # or after its date, never before it.
+        modified = max(edition["date"], (edition.get("updated_at") or edition["date"])[:10])
         return HeadTags(
-            title=f"{edition['title']} ({edition['date']}) · {SITE_NAME}",
+            title=_with_brand(f"{edition['title']} ({edition['date']})"),
             description=_clip(edition["standfirst"]),
             canonical_path=edition["path"],
             og_type="article",
@@ -465,7 +489,7 @@ class ShellRenderer:
                 "headline": edition["title"],
                 "description": _clip(edition["standfirst"]),
                 "datePublished": edition["date"],
-                "dateModified": (edition.get("updated_at") or edition["date"])[:10],
+                "dateModified": modified,
                 **({"author": {"@type": "Person", "name": author}} if author else {}),
                 "publisher": {"@type": "Organization", "name": SITE_NAME},
             },
@@ -757,8 +781,6 @@ class SitemapBuilder:
             ("/claude", None),
             ("/how-this-is-made", None),
         ]
-        # Spec #121: the weekly editions and their indexes.
-        urls.extend(self._edition_urls())
         podcasts: Dict[str, Optional[str]] = {}
         podcast_ids: Set[str] = set()
         guest_ids: Set[str] = set()
@@ -896,7 +918,10 @@ class SitemapBuilder:
     def urls(self) -> List[Tuple[str, Optional[str]]]:
         # Keyed on the visibility fingerprint: a takedown drops its URLs on
         # the next hidden-set refresh, not an hour later.
-        return self._cache.get_or_compute(get_public_visibility(self._state).fingerprint(), self._collect)
+        cached = self._cache.get_or_compute(get_public_visibility(self._state).fingerprint(), self._collect)
+        # Spec #121: editions are read on every request (a handful of rows),
+        # so a publish or withdrawal is in the sitemap at once, not an hour on.
+        return cached + self._edition_urls()
 
     def render(self, page: Optional[int] = None) -> Optional[str]:
         """The sitemap (``page=None``), a sitemap index past 40k URLs, or one

@@ -57,6 +57,12 @@ _DIRECTIVE_OPEN = ":::quote"
 _DIRECTIVE_CLOSE = ":::"
 _REQUIRED = ("series", "date", "title", "standfirst")
 _TOPIC_RE = re.compile(r"^(?:person|company|product|topic):[a-z0-9][a-z0-9-]*$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_ELLIPSIS_RE = re.compile(r"\.\.\.|…")
+_BRACKET_RE = re.compile(r"\[([^\]]*)\]")
+#: An editor's clarification inside a quote ("[Nvidia]") is a few words at
+#: most; a longer one would put words in the speaker's mouth.
+MAX_BRACKET_WORDS = 3
 MAX_TITLE_CHARS = 120
 MAX_STANDFIRST_CHARS = 400
 
@@ -117,6 +123,16 @@ def edition_path(series: str, edition_date: Union[date, str]) -> str:
     return f"/who-said-what/{series}/{day}"
 
 
+def parse_edition_date(value: str) -> Optional[date]:
+    """``YYYY-MM-DD`` as a date, or None for anything else (``2026-02-30``)."""
+    if not isinstance(value, str) or not _DATE_RE.match(value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def parse_time(value: str) -> int:
     """``20:56`` or ``1:13:53`` as seconds."""
     match = _TIME_RE.match(value.strip())
@@ -171,6 +187,13 @@ def _quote(attrs: Dict[str, str], lines: List[str], index: int, number: int) -> 
     text = " ".join(" ".join(lines).split())
     if not text:
         raise EditionFormatError(f"line {number}: the quote has no words")
+    if _ELLIPSIS_RE.search(text):
+        raise EditionFormatError(f"line {number}: a quote is one unbroken passage; to cut, write two quotes, not …")
+    for inserted in _BRACKET_RE.findall(text):
+        if len(inserted.split()) > MAX_BRACKET_WORDS:
+            raise EditionFormatError(
+                f"line {number}: [{inserted}] is more than {MAX_BRACKET_WORDS} words; say it outside the quote"
+            )
     return QuoteRef(index, path.group(1), path.group(2), at, attrs["speaker"].strip(), text, number)
 
 
@@ -197,6 +220,9 @@ def _blocks(body: str, first_line: int) -> List[Block]:
                 quote_lines, opened_at = [], number
             elif stripped.startswith(":::"):
                 raise EditionFormatError(f"line {number}: only :::quote blocks are allowed, got {stripped!r}")
+            elif stripped.startswith(">"):
+                # A blockquote would look like a quote without being checked.
+                raise EditionFormatError(f"line {number}: quote people with :::quote, not a > blockquote")
             else:
                 prose.append(line)
         elif stripped == _DIRECTIVE_CLOSE:
@@ -223,10 +249,9 @@ def parse_edition(source: str) -> EditionSource:
         raise EditionFormatError(f"front matter needs {', '.join(missing)}")
     if not SERIES_RE.match(values["series"]):
         raise EditionFormatError(f"series is lower-case letters, digits and dashes, got {values['series']!r}")
-    try:
-        edition_date = date.fromisoformat(values["date"])
-    except ValueError as exc:
-        raise EditionFormatError(f"date is YYYY-MM-DD, got {values['date']!r}") from exc
+    edition_date = parse_edition_date(values["date"])
+    if edition_date is None:
+        raise EditionFormatError(f"date is YYYY-MM-DD, got {values['date']!r}")
     if len(values["title"]) > MAX_TITLE_CHARS:
         raise EditionFormatError(f"title is longer than {MAX_TITLE_CHARS} characters")
     if len(values["standfirst"]) > MAX_STANDFIRST_CHARS:

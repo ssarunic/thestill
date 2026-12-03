@@ -25,6 +25,8 @@ from abc import ABC, abstractmethod
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence
 
+from ..core.editions import parse_edition_date
+
 PUBLISHED = "published"
 WITHDRAWN = "withdrawn"
 
@@ -109,6 +111,9 @@ class EditionRepository(ABC):
         )
 
     def withdraw(self, series: str, edition_date: str, reason: str) -> bool:
+        day = parse_edition_date(edition_date)
+        if day is None:
+            return False
         p = self.placeholder
         changed = self._execute(
             f"UPDATE editions SET status = {p}, withdrawn_reason = {p}, updated_at = {p} "
@@ -118,7 +123,7 @@ class EditionRepository(ABC):
                 reason,
                 self._timestamp(datetime.now(timezone.utc)),
                 series,
-                self._date(date.fromisoformat(edition_date)),
+                self._date(day),
                 PUBLISHED,
             ),
         )
@@ -127,11 +132,15 @@ class EditionRepository(ABC):
     # -- reads ------------------------------------------------------------
 
     def get(self, series: str, edition_date: str) -> Optional[Dict[str, Any]]:
-        """The edition of that series and date, whatever its status."""
+        """The edition of that series and date, whatever its status; None
+        for a date that is not a real one."""
+        day = parse_edition_date(edition_date)
+        if day is None:
+            return None
         p = self.placeholder
         rows = self._fetch(
             f"SELECT {_COLUMNS} FROM editions WHERE series = {p} AND edition_date = {p}",
-            (series, self._date(date.fromisoformat(edition_date))),
+            (series, self._date(day)),
         )
         return self._row(rows[0]) if rows else None
 
@@ -150,14 +159,16 @@ class EditionRepository(ABC):
 
     def list_all(self) -> List[Dict[str, Any]]:
         """Every edition, any status, newest first (the CLI's list)."""
-        rows = self._fetch(f"SELECT {_LIST_COLUMNS}, withdrawn_reason FROM editions ORDER BY edition_date DESC", ())
+        rows = self._fetch(
+            f"SELECT {_LIST_COLUMNS}, withdrawn_reason FROM editions ORDER BY edition_date DESC, series", ()
+        )
         return [self._row(row) for row in rows]
 
     def latest_for_topic(self, topic_entity_id: str) -> Optional[Dict[str, Any]]:
         p = self.placeholder
         rows = self._fetch(
             f"SELECT {_LIST_COLUMNS} FROM editions WHERE topic_entity_id = {p} AND status = {p} "
-            f"ORDER BY edition_date DESC LIMIT 1",
+            f"ORDER BY edition_date DESC, series LIMIT 1",
             (topic_entity_id, PUBLISHED),
         )
         return self._row(rows[0]) if rows else None

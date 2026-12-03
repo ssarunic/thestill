@@ -852,6 +852,7 @@ def test_edition_page_is_server_written_indexed_and_listed(site, app_state):
     assert "/who-said-what/ai/2026-12-04" in nvidia.hrefs
 
     sitemap = site.get("/sitemap.xml").text
+    assert "Who said what this week: AI (2026-12-04) · Thestill" in response.text.split("</head>")[0]
     for path in ("/who-said-what", "/who-said-what/ai", "/who-said-what/ai/2026-12-04"):
         assert f"<loc>https://thestill.test{path}</loc>" in sitemap
     assert "Allow: /who-said-what" in site.get("/robots.txt").text
@@ -860,8 +861,32 @@ def test_edition_page_is_server_written_indexed_and_listed(site, app_state):
 def test_missing_edition_is_404_and_empty_archive_is_noindex(site, app_state):
     _seed(app_state)
     assert site.get("/who-said-what/ai/2026-12-04").status_code == 404
+    assert site.get("/who-said-what/ai/2026-99-99").status_code == 404
+    assert site.get("/who-said-what/AI!/2026-12-04").status_code == 404
     assert site.get("/who-said-what/ai").status_code == 404
     archive = site.get("/who-said-what")
     assert archive.status_code == 200
     assert "noindex" in archive.text.split("</head>")[0]
     assert "who-said-what" not in site.get("/sitemap.xml").text
+
+
+def test_publish_and_withdraw_show_at_once_in_head_and_sitemap(site, app_state):
+    """Spec #121: no hour-long sitemap or two-minute head cache between an
+    editor's publish (another process) and what crawlers see."""
+    from thestill.services.abuse.actor import Actor as _Actor
+
+    from .test_public_api import GALLOWAY_LINE
+
+    _seed_edition_corpus(app_state)
+    assert "who-said-what/ai/2026-12-04" not in site.get("/sitemap.xml").text
+    assert app_state.edition_service.publish(
+        _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE)), actor=_Actor.cli()
+    ).ok
+    assert "who-said-what/ai/2026-12-04" in site.get("/sitemap.xml").text
+    assert site.get("/who-said-what/ai/2026-12-04").status_code == 200
+    app_state.edition_service.withdraw("ai", "2026-12-04", actor=_Actor.cli(), reason="test")
+    from thestill.web.routes import api_public
+
+    api_public._edition_cache.clear()  # the payload's own minute, as on the server
+    assert site.get("/who-said-what/ai/2026-12-04").status_code == 410
+    assert "who-said-what/ai/2026-12-04" not in site.get("/sitemap.xml").text

@@ -9,18 +9,28 @@ import { QuoteCard, Skeleton } from '../../components/public/ui'
 import { usePublicEdition, usePublicEditions } from '../../hooks/usePublicApi'
 import NotFound, { ModuleError } from './NotFound'
 
-const markdownLinks = {
-  // Same-site links stay in the app; others open as plain links.
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) =>
-    href?.startsWith('/') ? (
-      <Link to={href} className="ts-link">
-        {children}
-      </Link>
-    ) : (
-      <a href={href} className="ts-link" rel="noopener">
-        {children}
-      </a>
-    ),
+// The same rule as the server's ``_safe_href``: same-site paths stay in
+// the app, http(s) links open as plain links, anything else (``//host``,
+// ``mailto:``, a scrubbed ``javascript:``) is text. No images.
+const markdownComponents = {
+  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
+    if (href && href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/\\')) {
+      return (
+        <Link to={href} className="ts-link">
+          {children}
+        </Link>
+      )
+    }
+    if (href && /^https?:\/\//i.test(href)) {
+      return (
+        <a href={href} className="ts-link" rel="noopener noreferrer">
+          {children}
+        </a>
+      )
+    }
+    return <>{children}</>
+  },
+  img: () => null,
 }
 
 export function EditionList({ editions }: { editions: PublicEditionRef[] }) {
@@ -66,7 +76,7 @@ export default function Edition() {
         {data.blocks.map((block, index) =>
           block.kind === 'markdown' ? (
             <div key={index} className="ts-summary">
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownLinks}>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                 {block.text}
               </ReactMarkdown>
             </div>
@@ -95,7 +105,7 @@ export function EditionIndex() {
   const { data, isLoading, isError, error, refetch } = usePublicEditions(series)
   if (error instanceof PublicNotFound) return <NotFound />
   return (
-    <div className="ts-container">
+    <article className="ts-container">
       <section className="ts-hero" style={{ flexDirection: 'column', gap: 10 }}>
         <h1 className="ts-page-title">{data?.title ?? 'Who said what'}</h1>
         <p className="ts-standfirst">
@@ -114,6 +124,6 @@ export function EditionIndex() {
           <p>No editions yet.</p>
         )}
       </div>
-    </div>
+    </article>
   )
 }

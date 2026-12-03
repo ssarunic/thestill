@@ -1315,11 +1315,13 @@ def edition_fallback(state: "AppState", series: str, day: str) -> Fallback:
         el("p", text(payload["standfirst"]), class_="ts-standfirst"),
         class_="ts-hero",
     )
-    parts = [hero, el("div", *body, class_="ts-stack ts-edition")]
     if payload["more"]:
-        parts.append(_section("More editions", _edition_list(payload["more"]), class_="ts-section"))
+        # Inside the column, as Edition.tsx has it.
+        body.append(_section("More editions", _edition_list(payload["more"]), class_="ts-section"))
     return Fallback(
-        _chrome(payload["path"], el("article", *parts, class_="ts-container")),
+        _chrome(
+            payload["path"], el("article", hero, el("div", *body, class_="ts-stack ts-edition"), class_="ts-container")
+        ),
         [query("edition", [series, day], payload)],
     )
 

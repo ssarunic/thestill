@@ -4732,7 +4732,12 @@ def edition_publish(ctx, path, dry_run):
 @log_command
 def edition_withdraw(ctx, series, edition_date, reason):
     """Take the SERIES edition of EDITION_DATE (YYYY-MM-DD) off the site."""
+    from .core.editions import parse_edition_date
     from .services.abuse.actor import Actor
+
+    if parse_edition_date(edition_date) is None:
+        click.echo(f"❌ {edition_date!r} is not a date (YYYY-MM-DD).", err=True)
+        ctx.exit(1)
 
     if _edition_service(ctx).withdraw(series, edition_date, actor=Actor.cli(), reason=reason):
         click.echo(f"✓ Withdrew /who-said-what/{series}/{edition_date}")

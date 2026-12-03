@@ -28,6 +28,7 @@ Names and titles are read again when the page is built, so a speaker fix
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
@@ -35,7 +36,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 from structlog import get_logger
 
 from ..core.editions import EditionSource, MarkdownBlock, QuoteRef, edition_path
-from ..core.summary_quotes import BestQuote, SpeakerRef, VerifiedQuote, verify_quotes
+from ..core.summary_quotes import BestQuote, SpeakerRef, VerifiedQuote, normalize_words, verify_quotes
 from ..repositories.edition_repository import EditionRepository
 
 if TYPE_CHECKING:
@@ -65,7 +66,17 @@ REASONS = {
     "not_content": "the words are in an ad or the intro, not the conversation",
     "relayed": "the speaker is retelling someone else's words",
     "too_long": "the quote is too long for a quote card",
+    "not_verbatim": "not word for word: copy the words from the transcript (only um/uh may be left out)",
 }
+
+#: Fillers an editor may leave out of a quote; any other skipped or added
+#: word fails it (a dropped "not" turns a sentence around).
+_FILLERS = frozenset({"um", "uh", "er", "erm", "ah", "hmm", "mm", "mhm"})
+#: Spoken words an editor's ``[...]`` may stand in for.
+_MAX_REPLACED_WORDS = 4
+#: Segments after the quote's first one that its words may run into.
+_VERBATIM_SEGMENTS = 4
+_BRACKETS = re.compile(r"\[[^\]]*\]")
 
 
 @dataclass(frozen=True)
@@ -92,7 +103,50 @@ class EditionCheck:
 
     @property
     def ok(self) -> bool:
-        return all(check.ok for check in self.quotes)
+        return bool(self.quotes) and all(check.ok for check in self.quotes)
+
+
+def _run_at(words: List[str], part: List[str], start: int) -> Optional[int]:
+    """Where ``part`` ends if it is said from ``words[start]`` on, word for
+    word with only fillers skipped; None otherwise."""
+    i = start
+    for word in part:
+        while i < len(words) and words[i] != word and words[i] in _FILLERS:
+            i += 1
+        if i >= len(words) or words[i] != word:
+            return None
+        i += 1
+    return i
+
+
+def _verbatim(text: str, segments: List[Any], first_segment_id: int) -> bool:
+    """Spec #121: an edition quote is the speaker's words exactly. Its runs
+    of words outside ``[...]`` must be said one after another from the
+    quote's first segment on; a ``[...]`` may stand in for a few spoken
+    words. Stricter than the summary check, which tolerates a model's
+    tidying; a person copying from the transcript needs none."""
+    parts = [words for words in (normalize_words(p) for p in _BRACKETS.split(text)) if words]
+    if not parts:
+        return False
+    index = next((i for i, s in enumerate(segments) if s.id == first_segment_id), None)
+    if index is None:
+        return False
+    words: List[str] = []
+    for segment in segments[max(0, index - 1) : index + _VERBATIM_SEGMENTS + 1]:
+        words.extend(normalize_words(segment.text))
+    # Runs only split where a [...] stood, so that is the only gap allowed.
+    gap = _MAX_REPLACED_WORDS
+    for start in range(len(words)):
+        end = _run_at(words, parts[0], start)
+        if end is None:
+            continue
+        for part in parts[1:]:
+            end = next((e for skip in range(gap + 1) if (e := _run_at(words, part, end + skip)) is not None), None)
+            if end is None:
+                break
+        if end is not None:
+            return True
+    return False
 
 
 class EditionService:
@@ -155,6 +209,8 @@ class EditionService:
             speakers=speakers,
             playback_offset_s=offset,
         )
+        if kept and not _verbatim(ref.text, segments, kept[0].segment_id):
+            return QuoteCheck(ref, reason="not_verbatim", podcast=podcast, episode=episode)
         if kept:
             return QuoteCheck(ref, quote=kept[0], podcast=podcast, episode=episode)
         reason = dropped[0].reason if dropped else "not_in_transcript"
@@ -216,7 +272,9 @@ class EditionService:
             )
         logger.info("edition_published", series=source.series, edition_date=source.edition_date.isoformat())
         if self._indexnow is not None:
-            self._indexnow.submit_in_background([source.path, f"/who-said-what/{source.series}", "/who-said-what"])
+            # Synchronous: the CLI exits as soon as this returns, which would
+            # kill a background ping mid-flight. It times out and never raises.
+            self._indexnow.submit([source.path, f"/who-said-what/{source.series}", "/who-said-what"])
         return result
 
     def _mint(self, checks: List[QuoteCheck]) -> Dict[int, str]:
@@ -249,7 +307,7 @@ class EditionService:
                 self._audit.record(actor, "edition.withdraw", series=series, edition_date=edition_date, reason=reason)
             logger.info("edition_withdrawn", series=series, edition_date=edition_date)
             if self._indexnow is not None:
-                self._indexnow.submit_in_background([edition_path(series, edition_date)])
+                self._indexnow.submit([edition_path(series, edition_date)])
         return done
 
     # -- reads --------------------------------------------------------------

@@ -217,7 +217,8 @@ export class PublicNotFound extends Error {}
 
 async function get<T>(path: string): Promise<T> {
   const response = await fetch(`/api/public${path}`, { credentials: 'include' })
-  if (response.status === 404) throw new PublicNotFound(path)
+  // 410: a withdrawn edition (spec #121) is as gone as a missing page.
+  if (response.status === 404 || response.status === 410) throw new PublicNotFound(path)
   if (!response.ok) throw new Error(`Public API error: ${response.status}`)
   return response.json() as Promise<T>
 }
