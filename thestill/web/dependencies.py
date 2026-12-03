@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from ..services.auth_service import AuthService
     from ..services.briefing_delivery_service import BriefingDeliveryService
     from ..services.briefing_service import BriefingService
+    from ..services.edition_service import EditionService
     from ..services.import_service import ImportService
     from ..services.inbox_service import InboxService
     from ..services.legacy_claim_service import LegacyClaimService
@@ -217,6 +218,9 @@ class AppState:
     # Spec #114 — short links to public quotes. ``None`` only in hand-built
     # test fixtures; quotes then carry no share id.
     quote_share_service: "Optional[QuoteShareService]" = None
+    # Spec #121 — the weekly Who said what editions. ``None`` only in
+    # hand-built test fixtures; the pages then have no editions.
+    edition_service: "Optional[EditionService]" = None
     # Spec #95 Layer B — usage events (PostHog, or NullSink when off).
     # ``None`` only in hand-built test fixtures; emitters treat it as off.
     analytics_sink: "Optional[AnalyticsSink]" = None

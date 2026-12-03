@@ -112,3 +112,16 @@ export function usePublicEntityQuotes(
 export function usePublicWhoSaidWhat() {
   return useQuery({ queryKey: publicKeys.whoSaidWhat(), queryFn: () => publicApi.whoSaidWhat(), retry, staleTime })
 }
+
+export function usePublicEdition(series: string, date: string) {
+  return useQuery({
+    queryKey: publicKeys.edition(series, date),
+    queryFn: () => publicApi.edition(series, date),
+    retry,
+    staleTime,
+  })
+}
+
+export function usePublicEditions(series: string | null) {
+  return useQuery({ queryKey: publicKeys.editions(series), queryFn: () => publicApi.editions(series), retry, staleTime })
+}

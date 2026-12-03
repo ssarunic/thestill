@@ -4627,6 +4627,152 @@ def quote_share_list(ctx, podcast_id, episode_slug, json_output):
         )
 
 
+def _edition_service(ctx):
+    """The weekly editions service for CLI commands (spec #121)."""
+    from .repositories.factory import make_repositories
+    from .services.edition_service import EditionService
+    from .services.indexnow import IndexNow
+    from .web.public_access import PublicVisibility
+
+    obj = ctx.obj
+    visibility = PublicVisibility(obj.repository, obj.entity_repository)
+    abuse = obj.abuse
+    return EditionService(
+        make_repositories(obj.config).edition,
+        podcast_service=obj.podcast_service,
+        repository=obj.repository,
+        entity_repository=obj.entity_repository,
+        episode_is_public=lambda podcast, episode: visibility.episode_is_public(str(podcast.id), episode),
+        quote_share_service=_quote_share_service(ctx),
+        audit=abuse.audit if abuse else None,
+        indexnow=IndexNow(obj.config),
+    )
+
+
+def _read_edition(ctx, path):
+    from .core.editions import EditionFormatError, parse_edition
+
+    try:
+        return parse_edition(Path(path).read_text(encoding="utf-8"))
+    except EditionFormatError as exc:
+        click.echo(f"❌ {path}: {exc}", err=True)
+        ctx.exit(1)
+
+
+def _echo_edition_check(result) -> None:
+    from .core.editions import describe
+    from .services.edition_service import REASONS
+
+    for check in result.quotes:
+        where, head = describe(check.ref)
+        if check.ok:
+            seconds = check.quote.start_ms // 1000
+            found = f"{seconds // 60}:{seconds % 60:02d}"
+            note = f"  (found at {found}, not near at=)" if check.far_from_hint else f"  at {found}"
+            click.echo(f"✓ {where}  {check.quote.speaker.name}{note}: {head}")
+        else:
+            reason = REASONS.get(check.reason or "", check.reason)
+            click.echo(f"✗ {where}  {reason} [{check.reason}]: {head}")
+
+
+@main.group("edition")
+def edition_group():
+    """The weekly Who said what editions (spec #121): written by hand,
+    every quote checked against the transcript before it is published."""
+
+
+@edition_group.command("check")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.pass_context
+@require_config
+@log_command
+def edition_check(ctx, path):
+    """Check every quote in the edition at PATH; publishes nothing."""
+    source = _read_edition(ctx, path)
+    result = _edition_service(ctx).check(source)
+    _echo_edition_check(result)
+    failed = sum(1 for check in result.quotes if not check.ok)
+    if failed:
+        click.echo(f"❌ {failed} of {len(result.quotes)} quotes fail; fix them before publishing.", err=True)
+        ctx.exit(1)
+    click.echo(f"✓ All {len(result.quotes)} quotes check out. Publish with: thestill edition publish {path}")
+
+
+@edition_group.command("publish")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--dry-run", is_flag=True, help="Check only (the same as `edition check`).")
+@click.pass_context
+@require_config
+@log_command
+def edition_publish(ctx, path, dry_run):
+    """Publish the edition at PATH, live at once, if every quote checks out.
+    Publishing the same series and date again replaces it."""
+    from .services.abuse.actor import Actor
+
+    source = _read_edition(ctx, path)
+    service = _edition_service(ctx)
+    result = service.check(source) if dry_run else service.publish(source, actor=Actor.cli())
+    _echo_edition_check(result)
+    if not result.ok:
+        click.echo("❌ Not published: fix the quotes marked ✗.", err=True)
+        ctx.exit(1)
+    if dry_run:
+        click.echo("(dry run) Every quote checks out; nothing published.")
+        return
+    base = (ctx.obj.config.public_base_url or "").rstrip("/")
+    click.echo(f"✓ Published {base}{source.path}")
+
+
+@edition_group.command("withdraw")
+@click.argument("series")
+@click.argument("edition_date")
+@click.option("--reason", required=True, help="Why it is withdrawn (kept in the audit log).")
+@click.pass_context
+@require_config
+@log_command
+def edition_withdraw(ctx, series, edition_date, reason):
+    """Take the SERIES edition of EDITION_DATE (YYYY-MM-DD) off the site."""
+    from .services.abuse.actor import Actor
+
+    if _edition_service(ctx).withdraw(series, edition_date, actor=Actor.cli(), reason=reason):
+        click.echo(f"✓ Withdrew /who-said-what/{series}/{edition_date}")
+    else:
+        click.echo(f"❌ No published {series} edition of {edition_date}.", err=True)
+        ctx.exit(1)
+
+
+@edition_group.command("list")
+@click.option("--json", "json_output", is_flag=True, help="Emit a JSON array.")
+@click.pass_context
+@require_config
+@log_command
+def edition_list(ctx, json_output):
+    """Every edition, newest first, published or withdrawn."""
+    rows = _edition_service(ctx).list_all()
+    if json_output:
+        click.echo(
+            json.dumps(
+                [
+                    {
+                        "series": row["series"],
+                        "date": row["edition_date"],
+                        "title": row["title"],
+                        "status": row["status"],
+                        "withdrawn_reason": row.get("withdrawn_reason"),
+                    }
+                    for row in rows
+                ]
+            )
+        )
+        return
+    if not rows:
+        click.echo("No editions yet.")
+        return
+    for row in rows:
+        state = row["status"] if row["status"] == "published" else f"withdrawn ({row.get('withdrawn_reason')})"
+        click.echo(f"{row['edition_date']}  {row['series']:<10} {state:<12} {row['title']}")
+
+
 @main.group("sync-track")
 def sync_track_group():
     """Sync tracks (spec #116): landmarks of the audio an episode was transcribed from."""

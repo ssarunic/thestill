@@ -37,6 +37,7 @@ from .briefing_delivery_repository import BriefingDeliveryRepository
 from .briefing_repository import BriefingRepository
 from .briefing_schedule_repository import BriefingScheduleRepository
 from .connector_day_repository import ConnectorDayRepository
+from .edition_repository import EditionRepository
 from .episode_view_repository import EpisodeViewRepository
 from .inbox_repository import InboxRepository
 from .link_decision_repository import LinkDecisionRepository
@@ -155,6 +156,8 @@ class RepositoryBundle:
     episode_view: EpisodeViewRepository
     public_page_view: PublicPageViewRepository
     quote_share: QuoteShareRepository
+    # Spec #121: the weekly Who said what editions.
+    edition: EditionRepository
     # Spec #111: reader-local days with a successful connector call.
     connector_day: ConnectorDayRepository
     # Spec #116: which sync track file describes each episode's transcript.
@@ -185,6 +188,7 @@ def make_repositories(config: "Config") -> RepositoryBundle:
         from .postgres_briefing_repository import PostgresBriefingRepository
         from .postgres_briefing_schedule_repository import PostgresBriefingScheduleRepository
         from .postgres_connector_day_repository import PostgresConnectorDayRepository
+        from .postgres_edition_repository import PostgresEditionRepository
         from .postgres_entity_repository import PostgresEntityRepository
         from .postgres_episode_view_repository import PostgresEpisodeViewRepository
         from .postgres_inbox_repository import PostgresInboxRepository
@@ -229,6 +233,7 @@ def make_repositories(config: "Config") -> RepositoryBundle:
             episode_view=PostgresEpisodeViewRepository(dsn),
             public_page_view=PostgresPublicPageViewRepository(dsn),
             quote_share=PostgresQuoteShareRepository(dsn),
+            edition=PostgresEditionRepository(dsn),
             connector_day=PostgresConnectorDayRepository(dsn),
             sync_track=PostgresSyncTrackRepository(dsn),
             settings=PostgresSettingsRepository(dsn),
@@ -246,6 +251,7 @@ def make_repositories(config: "Config") -> RepositoryBundle:
     from .sqlite_briefing_repository import SqliteBriefingRepository
     from .sqlite_briefing_schedule_repository import SqliteBriefingScheduleRepository
     from .sqlite_connector_day_repository import SqliteConnectorDayRepository
+    from .sqlite_edition_repository import SqliteEditionRepository
     from .sqlite_entity_repository import SqliteEntityRepository
     from .sqlite_episode_view_repository import SqliteEpisodeViewRepository
     from .sqlite_inbox_repository import SqliteInboxRepository
@@ -290,6 +296,7 @@ def make_repositories(config: "Config") -> RepositoryBundle:
         episode_view=SqliteEpisodeViewRepository(db_path=db_path),
         public_page_view=SqlitePublicPageViewRepository(db_path=db_path),
         quote_share=SqliteQuoteShareRepository(db_path=db_path),
+        edition=SqliteEditionRepository(db_path=db_path),
         connector_day=SqliteConnectorDayRepository(db_path=db_path),
         sync_track=SqliteSyncTrackRepository(db_path=db_path),
         settings=SqliteSettingsRepository(db_path=db_path),

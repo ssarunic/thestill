@@ -33,6 +33,9 @@ export const APP_ROUTE_PATTERNS = [
   '/privacy',
   '/claude',
   '/how-this-is-made',
+  '/who-said-what',
+  '/who-said-what/:series',
+  '/who-said-what/:series/:date',
 ] as const
 
 /** The pattern ``pathname`` matches, or ``/other`` for anything else. */

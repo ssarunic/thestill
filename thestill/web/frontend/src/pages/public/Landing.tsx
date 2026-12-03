@@ -86,6 +86,13 @@ function WhoSaidWhat() {
           <EntityDot type={data.entity.type} /> See all →
         </Link>
       </div>
+      {data.edition && (
+        <p style={{ margin: 0 }}>
+          <Link to={data.edition.path} className="ts-link">
+            Read this week&apos;s edition →
+          </Link>
+        </p>
+      )}
       <p className="ts-muted" style={{ margin: 0 }}>
         Discussed by {data.speakers} speakers on {data.shows} show{data.shows === 1 ? '' : 's'}.
       </p>

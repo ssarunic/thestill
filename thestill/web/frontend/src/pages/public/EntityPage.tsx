@@ -191,6 +191,13 @@ export default function EntityPage() {
                   )}
                 </p>
               )}
+              {data.edition && (
+                <p style={{ margin: 0 }}>
+                  <Link to={data.edition.path} className="ts-link">
+                    Read this week&apos;s edition →
+                  </Link>
+                </p>
+              )}
             </>
           ) : (
             <>

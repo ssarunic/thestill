@@ -39,8 +39,11 @@ from thestill.web.dependencies import AUTH_COOKIE_NAME
 from .test_public_api import (  # noqa: F401
     BEST_QUOTES,
     _anchor_people,
+    _edition_source,
     _fresh_buckets,
+    _publish,
     _seed,
+    _seed_edition_corpus,
     _seed_people,
     _seed_summary_quotes,
     _write_summary,
@@ -818,3 +821,47 @@ def test_top_shows_the_chart_for_the_visitors_region(site, app_state, monkeypatc
     # ?region= is a filtered view: header only, nothing seeded.
     filtered = _parse(site.get("/top?region=gb", headers={"X-Test-Ip": "81.2.69.142"}).text)
     assert filtered.tags.count("h1") == 1 and _bootstrap(filtered)["queries"] == []
+
+
+def test_edition_page_is_server_written_indexed_and_listed(site, app_state):
+    """Spec #121 — an edition's prose and checked quotes are in the HTML, its
+    head says Article, and it is in the sitemap with its archive pages."""
+    from .test_public_api import GALLOWAY_LINE
+
+    _seed_edition_corpus(app_state)
+    assert _publish(app_state, _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE))).ok
+
+    response = site.get("/who-said-what/ai/2026-12-04", headers={"User-Agent": BING})
+    assert response.status_code == 200
+    assert "noindex" not in response.text.split("</head>")[0]
+    assert '"@type": "Article"' in response.text or '"@type":"Article"' in response.text
+    page = _parse(response.text)
+    text = " ".join(_norm(t) for t in page.texts)
+    assert page.tags.count("h1") == 1
+    assert "Who said what this week: AI" in text and "Nvidia, again." in text
+    assert GALLOWAY_LINE in text and "Scott Galloway" in text
+    assert "/podcasts/public-show" in page.hrefs
+    (entry,) = [q for q in _bootstrap(page)["queries"] if q["query"] == "edition"]
+    assert entry["args"] == ["ai", "2026-12-04"]
+    _assert_subset(page)
+
+    index = _parse(site.get("/who-said-what", headers={"User-Agent": BING}).text)
+    assert "/who-said-what/ai/2026-12-04" in index.hrefs
+    assert "/who-said-what" in _parse(site.get("/", headers={"User-Agent": BING}).text).hrefs
+    nvidia = _parse(site.get("/entities/company/nvidia", headers={"User-Agent": BING}).text)
+    assert "/who-said-what/ai/2026-12-04" in nvidia.hrefs
+
+    sitemap = site.get("/sitemap.xml").text
+    for path in ("/who-said-what", "/who-said-what/ai", "/who-said-what/ai/2026-12-04"):
+        assert f"<loc>https://thestill.test{path}</loc>" in sitemap
+    assert "Allow: /who-said-what" in site.get("/robots.txt").text
+
+
+def test_missing_edition_is_404_and_empty_archive_is_noindex(site, app_state):
+    _seed(app_state)
+    assert site.get("/who-said-what/ai/2026-12-04").status_code == 404
+    assert site.get("/who-said-what/ai").status_code == 404
+    archive = site.get("/who-said-what")
+    assert archive.status_code == 200
+    assert "noindex" in archive.text.split("</head>")[0]
+    assert "who-said-what" not in site.get("/sitemap.xml").text

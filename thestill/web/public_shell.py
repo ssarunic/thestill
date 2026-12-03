@@ -110,6 +110,10 @@ def shell_kind(path: str) -> Optional[str]:
         return "top"
     if len(parts) == 1 and parts[0] in _DOC_PATHS:
         return "doc"
+    if parts[0] == "who-said-what" and len(parts) <= 2:
+        return "edition_index"
+    if parts[0] == "who-said-what" and len(parts) == 3:
+        return "edition"
     if parts[0] == "podcasts" and len(parts) == 2:
         return "podcast"
     if parts[0] == "podcasts" and len(parts) == 4 and parts[2] == "episodes":
@@ -331,6 +335,8 @@ class ShellRenderer:
             if parts[1] not in _ENTITY_TYPES or not _SLUG_RE.match(parts[2]):
                 return HeadTags(status_code=404)
             return self._cached(path, request, lambda: self._entity(parts[1], parts[2]))
+        if parts[0] == "who-said-what" and len(parts) <= 3:
+            return self._cached(path, request, lambda: self._edition(parts))
         # Signed-in app paths and anything unknown: default tags, never indexed.
         return HeadTags()
 
@@ -357,7 +363,7 @@ class ShellRenderer:
     @staticmethod
     def is_lookup_path(path: str) -> bool:
         """True for paths whose tags come from a repository lookup."""
-        return path.strip("/").split("/")[0] in ("podcasts", "entities")
+        return path.strip("/").split("/")[0] in ("podcasts", "entities", "who-said-what")
 
     def clear(self) -> None:
         self._cache.clear()
@@ -419,6 +425,51 @@ class ShellRenderer:
             "and your rights."
         )
         return HeadTags(title=f"{name} · {SITE_NAME}", description=description, canonical_path=f"/{kind}", index=False)
+
+    def _edition(self, parts: List[str]) -> HeadTags:
+        """Spec #121 — an edition, a series' editions, or every edition."""
+        from fastapi import HTTPException
+
+        from .public_docs import operator_value
+        from .routes.api_public import public_edition_payload, public_editions_payload
+
+        state = self._state
+        try:
+            if len(parts) == 3:
+                edition = public_edition_payload(state, parts[1], parts[2])
+            else:
+                listing = public_editions_payload(state, parts[1] if len(parts) == 2 else None)
+        except HTTPException:
+            return HeadTags(status_code=404)
+        if len(parts) < 3:
+            path = "/" + "/".join(parts)
+            return HeadTags(
+                title=f"{listing['title']} · {SITE_NAME}",
+                description=(
+                    "Weekly editions on what was said on the podcasts, written by a person, with every quote "
+                    "attributed, timed and checked against the transcript."
+                ),
+                canonical_path=path,
+                index=bool(listing["editions"]),
+            )
+        author = operator_value("operator_name")
+        return HeadTags(
+            title=f"{edition['title']} ({edition['date']}) · {SITE_NAME}",
+            description=_clip(edition["standfirst"]),
+            canonical_path=edition["path"],
+            og_type="article",
+            index=True,
+            json_ld={
+                "@context": "https://schema.org",
+                "@type": "Article",
+                "headline": edition["title"],
+                "description": _clip(edition["standfirst"]),
+                "datePublished": edition["date"],
+                "dateModified": (edition.get("updated_at") or edition["date"])[:10],
+                **({"author": {"@type": "Person", "name": author}} if author else {}),
+                "publisher": {"@type": "Organization", "name": SITE_NAME},
+            },
+        )
 
     def _podcast_or_episode(self, parts: List[str]) -> HeadTags:
         """Head tags from the cached slug lookups the public API shares
@@ -639,6 +690,7 @@ _ROBOTS_RULES = (
     "Allow: /top",
     "Allow: /claude",
     "Allow: /how-this-is-made",
+    "Allow: /who-said-what",
     "Allow: /podcasts/",
     "Allow: /entities/",
     "Allow: /api/auth/status",
@@ -705,6 +757,8 @@ class SitemapBuilder:
             ("/claude", None),
             ("/how-this-is-made", None),
         ]
+        # Spec #121: the weekly editions and their indexes.
+        urls.extend(self._edition_urls())
         podcasts: Dict[str, Optional[str]] = {}
         podcast_ids: Set[str] = set()
         guest_ids: Set[str] = set()
@@ -734,6 +788,22 @@ class SitemapBuilder:
             anchors = self._state.entity_repository.get_podcast_anchors(podcast_id)
             role_ids.update(str(i) for i in [*anchors.get("hosts", []), *anchors.get("recurring", [])] if i)
         urls.extend((path, None) for path in self._entity_paths(role_ids))
+        return urls
+
+    def _edition_urls(self) -> List[Tuple[str, Optional[str]]]:
+        service = getattr(self._state, "edition_service", None)
+        if service is None:
+            return []
+        rows = service.list_published(limit=10_000)
+        if not rows:
+            return []
+        urls: List[Tuple[str, Optional[str]]] = [("/who-said-what", None)]
+        for series in dict.fromkeys(row["series"] for row in rows):
+            urls.append((f"/who-said-what/{series}", None))
+        for row in rows:
+            updated = row.get("updated_at")
+            lastmod = updated.isoformat() if hasattr(updated, "isoformat") else (str(updated) if updated else None)
+            urls.append((f"/who-said-what/{row['series']}/{row['edition_date']}", lastmod))
         return urls
 
     def _entity_paths(self, role_ids: Set[str]) -> List[str]:

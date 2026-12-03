@@ -1016,9 +1016,12 @@ def public_entity_payload(state: AppState, entity_type: str, slug: str) -> Dict[
     """The cached public entity payload (also used by the page shell's head tags)."""
     visibility = get_public_visibility(state)
     entity_id = _public_entity_id(state, visibility, entity_type, slug)
-    return _entity_cache.get_or_compute(
+    payload = _entity_cache.get_or_compute(
         (entity_id, visibility.fingerprint()), lambda: _build_entity_payload(state, visibility, entity_id)
     )
+    # Spec #121: the latest Who said what edition about this entity, read
+    # outside the ten-minute payload cache so a new edition links at once.
+    return {**payload, "edition": latest_edition(state, entity_id)}
 
 
 def current_entity_path(state: AppState, entity_type: str, slug: str, payload: Dict[str, Any]) -> Optional[str]:
@@ -1371,9 +1374,11 @@ def get_who_said_what(
 
 
 def public_who_said_what_payload(state: AppState) -> Dict[str, Any]:
-    """The landing's "Who said what this week" (cached half an hour)."""
+    """The landing's "Who said what this week" (cached half an hour), and
+    the latest weekly edition (spec #121), read on its own shorter cache."""
     visibility = get_public_visibility(state)
-    return _trending_cache.get_or_compute(visibility.fingerprint(), lambda: _pick_trending(state))
+    trending = _trending_cache.get_or_compute(visibility.fingerprint(), lambda: _pick_trending(state))
+    return {**trending, "edition": latest_edition(state)}
 
 
 def _pick_trending(state: AppState) -> Dict[str, Any]:
@@ -1413,6 +1418,188 @@ def _pick_trending(state: AppState) -> Dict[str, Any]:
         }
         break
     return payload
+
+
+# ---------------------------------------------------------------------------
+# Spec #121 — the weekly Who said what editions
+# ---------------------------------------------------------------------------
+
+_EDITION_TTL_SECONDS = 60.0
+_edition_cache = TtlCache(_EDITION_TTL_SECONDS, max_size=128)
+_EDITION_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SERIES_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+_EDITIONS_LISTED = 52
+
+
+def series_label(series: str) -> str:
+    """How a series is named on the page: ``ai`` → AI, ``tech-policy`` → Tech policy."""
+    return series.upper() if len(series) <= 3 else series.replace("-", " ").capitalize()
+
+
+def _edition_ref(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "series": row["series"],
+        "date": row["edition_date"],
+        "title": row["title"],
+        "standfirst": row["standfirst"],
+        "path": f"/who-said-what/{row['series']}/{row['edition_date']}",
+    }
+
+
+def _edition_quote(
+    state: AppState,
+    visibility: PublicVisibility,
+    block: Dict[str, Any],
+    speakers: Dict[str, Dict[str, Any]],
+    episodes: Dict[Tuple[str, str], Any],
+) -> Optional[Dict[str, Any]]:
+    """A checked edition quote as a public quote card, or None when its
+    episode left the public pages or its speaker was hidden since."""
+    key = (block["podcast_slug"], block["episode_slug"])
+    if key not in episodes:
+        episodes[key] = state.repository.get_episode_by_slug(*key)
+    found = episodes[key]
+    if not found:
+        return None
+    podcast, episode = found
+    if not visibility.episode_is_public(str(podcast.id), episode):
+        return None
+    speaker_id = str(block["speaker_entity_id"])
+    if not visibility.entity_is_public(speaker_id):
+        return None
+    ref = speakers.get(speaker_id) or {"name": display_name(block["speaker_name"]), "slug": entity_slug(speaker_id)}
+    return {
+        "text": block["text"],
+        "start_seconds": int(block["start_ms"]) // 1000,
+        "share_id": block.get("share_id"),
+        "speaker": {"name": ref["name"], "slug": ref["slug"]},
+        "about": None,
+        "episode": {
+            "slug": episode.slug,
+            "title": episode.title,
+            "pub_date": _iso(episode.pub_date),
+            "image_url": episode.image_url or podcast.image_url,
+        },
+        "podcast": {"slug": podcast.slug, "title": podcast.title},
+    }
+
+
+def _build_edition_payload(state: AppState, visibility: PublicVisibility, series: str, day: str) -> Dict[str, Any]:
+    service = getattr(state, "edition_service", None)
+    row = service.get(series, day) if service is not None else None
+    if row is None or row["status"] != "published":
+        raise _not_found("Edition")
+    blocks = row.get("blocks") or []
+    speaker_ids = [str(b["speaker_entity_id"]) for b in blocks if b.get("kind") == "quote"]
+    topic_id = row.get("topic_entity_id")
+    refs = _entity_refs(state, visibility, [*speaker_ids, *([topic_id] if topic_id else [])])
+    episodes: Dict[Tuple[str, str], Any] = {}
+    out: List[Dict[str, Any]] = []
+    for block in blocks:
+        if block.get("kind") == "markdown":
+            out.append({"kind": "markdown", "text": block["text"]})
+            continue
+        quote = _edition_quote(state, visibility, block, refs, episodes)
+        if quote is None:
+            logger.info("edition_quote_withheld", series=series, edition_date=day, episode=block.get("episode_slug"))
+            continue
+        out.append({"kind": "quote", "quote": quote})
+    others = [_edition_ref(r) for r in service.list_published(series, limit=6) if r["edition_date"] != day][:5]
+    return {
+        **_edition_ref(row),
+        "published_at": _iso(row.get("published_at")),
+        "updated_at": _iso(row.get("updated_at")),
+        "topic": {k: refs[topic_id][k] for k in ("name", "type", "slug")} if topic_id in refs else None,
+        "blocks": out,
+        "more": others,
+    }
+
+
+def public_edition_payload(state: AppState, series: str, day: str) -> Dict[str, Any]:
+    """One published edition (cached a minute, so a publish shows at once)."""
+    if not _SERIES_RE.match(series) or not _EDITION_DATE_RE.match(day):
+        raise _not_found("Edition")
+    visibility = get_public_visibility(state)
+    payload = _edition_cache.get_or_compute(
+        ("edition", series, day, visibility.fingerprint()),
+        lambda: _try_edition(state, visibility, series, day),
+    )
+    if payload is None:
+        raise _not_found("Edition")
+    return payload
+
+
+def _try_edition(state: AppState, visibility: PublicVisibility, series: str, day: str) -> Optional[Dict[str, Any]]:
+    try:
+        return _build_edition_payload(state, visibility, series, day)
+    except HTTPException:
+        return None
+
+
+def public_editions_payload(state: AppState, series: Optional[str] = None) -> Dict[str, Any]:
+    """Published editions, newest first: every series, or one."""
+    if series is not None and not _SERIES_RE.match(series):
+        raise _not_found("Edition")
+    service = getattr(state, "edition_service", None)
+
+    def build() -> Dict[str, Any]:
+        rows = service.list_published(series, limit=_EDITIONS_LISTED) if service is not None else []
+        title = f"Who said what: {series_label(series)}" if series else "Who said what"
+        return {"series": series, "title": title, "editions": [_edition_ref(r) for r in rows]}
+
+    payload = _edition_cache.get_or_compute(("editions", series), build)
+    if series is not None and not payload["editions"]:
+        raise _not_found("Edition")
+    return payload
+
+
+def latest_edition(state: AppState, topic_entity_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The newest published edition (of a topic's series, when given), as a
+    link; None when there is none. Never raises: a link is optional."""
+    service = getattr(state, "edition_service", None)
+    if service is None:
+        return None
+
+    def build() -> Optional[Dict[str, Any]]:
+        try:
+            if topic_entity_id is not None:
+                row = service.latest_for_topic(topic_entity_id)
+            else:
+                rows = service.list_published(limit=1)
+                row = rows[0] if rows else None
+        except Exception:  # noqa: BLE001 - the page renders without the link
+            logger.warning("latest_edition_failed", topic=topic_entity_id, exc_info=True)
+            return None
+        return _edition_ref(row) if row else None
+
+    return _edition_cache.get_or_compute(("latest", topic_entity_id), build)
+
+
+@router.get("/editions")
+def get_editions(
+    request: Request,
+    response: Response,
+    series: Optional[str] = Query(None),
+    state: AppState = Depends(get_app_state),
+) -> dict:
+    """Published Who said what editions, newest first (spec #121)."""
+    payload = public_editions_payload(state, series)
+    apply_public_cache_headers(request, response)
+    return api_response(payload)
+
+
+@router.get("/editions/{series}/{edition_date}")
+def get_edition(
+    series: str,
+    edition_date: str,
+    request: Request,
+    response: Response,
+    state: AppState = Depends(get_app_state),
+) -> dict:
+    """One edition: its prose and its checked quotes (spec #121)."""
+    payload = public_edition_payload(state, series, edition_date)
+    apply_public_cache_headers(request, response)
+    return api_response(payload)
 
 
 # ---------------------------------------------------------------------------

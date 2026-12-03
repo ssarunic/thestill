@@ -725,6 +725,25 @@ CREATE TABLE IF NOT EXISTS quote_share_hits (
     hits integer NOT NULL DEFAULT 0,
     PRIMARY KEY (share_id, day, referrer_host)
 );
+-- Spec #121: the weekly Who said what editions (alembic 0032).
+CREATE TABLE IF NOT EXISTS editions (
+    id text PRIMARY KEY,
+    series text NOT NULL,
+    edition_date date NOT NULL,
+    topic_entity_id text NULL,
+    title text NOT NULL,
+    standfirst text NOT NULL,
+    body_md text NOT NULL,
+    blocks_json text NOT NULL,
+    status text NOT NULL DEFAULT 'published',
+    published_by text NULL,
+    published_at timestamptz NULL,
+    withdrawn_reason text NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (series, edition_date)
+);
+CREATE INDEX IF NOT EXISTS idx_editions_topic ON editions(topic_entity_id);
 CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type);
 CREATE INDEX IF NOT EXISTS idx_entities_wikidata ON entities(wikidata_qid) WHERE wikidata_qid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_entities_name_trgm ON entities USING gin (canonical_name gin_trgm_ops);

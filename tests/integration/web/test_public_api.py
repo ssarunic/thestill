@@ -739,3 +739,129 @@ def test_episode_mentioned_gives_no_role_to_a_show_host_who_is_only_talked_about
     roles = {m["name"]: m["role"] for m in body["mentioned"] if m["type"] == "person"}
     assert roles["Ed Elson"] == "guest"
     assert roles["Scott Galloway"] is None
+
+
+# ---------------------------------------------------------------------------
+# Spec #121 — the weekly Who said what editions
+# ---------------------------------------------------------------------------
+
+EPISODE_PATH = "/podcasts/public-show/episodes/summarised"
+
+
+def _edition_source(*quotes: tuple[str, str, str], day: str = "2026-12-04", topic: str = "company:nvidia"):
+    from thestill.core.editions import parse_edition
+
+    body = "\n\n".join(
+        f':::quote episode={episode} at={at} speaker="{speaker}"\n{text}\n:::'
+        for episode, at, speaker, text in [(EPISODE_PATH, *q) if len(q) == 3 else q for q in quotes]
+    )
+    return parse_edition(
+        f'---\nseries: ai\ndate: {day}\ntitle: "Who said what this week: AI"\n'
+        f'standfirst: "Nvidia, again."\ntopic: {topic}\n---\n\n## The moat\n\nSee [the show](/podcasts/public-show).\n\n'
+        f"{body}\n"
+    )
+
+
+def _seed_edition_corpus(app_state) -> None:
+    _seed_people(app_state)
+    _seed_summary_quotes(app_state, f'* "{GALLOWAY_LINE}" - Scott Galloway [02:00]\n')
+
+
+def _publish(app_state, source):
+    from thestill.services.abuse.actor import Actor
+
+    result = app_state.edition_service.publish(source, actor=Actor.cli())
+    clear_public_caches()
+    api_public._edition_cache.clear()
+    return result
+
+
+def test_edition_check_passes_a_true_quote_and_names_each_failure(app_state):
+    _seed_edition_corpus(app_state)
+    source = _edition_source(
+        ("2:10", "Scott Galloway", GALLOWAY_LINE),
+        ("3:00", "Scott Galloway", ELSON_LINE),
+        ("2:00", "Scott Galloway", "Nvidia will be worth nothing by next spring, mark my words on that."),
+        ("/podcasts/public-show/episodes/no-summary", "1:00", "Scott Galloway", GALLOWAY_LINE),
+        ("/podcasts/public-show/episodes/nope", "1:00", "Scott Galloway", GALLOWAY_LINE),
+    )
+    result = app_state.edition_service.check(source)
+    assert [c.reason for c in result.quotes] == [
+        None,
+        "speaker_mismatch",
+        "not_in_transcript",
+        "episode_not_public",
+        "episode_not_found",
+    ]
+    good = result.quotes[0]
+    assert good.quote.speaker.entity_id == "person:scott-galloway"
+    assert good.quote.start_ms // 1000 >= 120 and not good.far_from_hint
+    assert not result.ok
+
+
+def test_publish_refuses_when_any_quote_fails(anon, app_state):
+    _seed_edition_corpus(app_state)
+    result = _publish(
+        app_state,
+        _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE), ("3:00", "Scott Galloway", ELSON_LINE)),
+    )
+    assert not result.ok
+    assert app_state.edition_service.list_all() == []
+    assert anon.get("/api/public/editions/ai/2026-12-04").status_code == 404
+
+
+def test_published_edition_payload_and_links(anon, app_state):
+    _seed_edition_corpus(app_state)
+    assert _publish(app_state, _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE))).ok
+
+    response = anon.get("/api/public/editions/ai/2026-12-04")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["title"], body["date"], body["path"]) == (
+        "Who said what this week: AI",
+        "2026-12-04",
+        "/who-said-what/ai/2026-12-04",
+    )
+    assert body["topic"] == {"name": "Nvidia", "type": "company", "slug": "nvidia"}
+    kinds = [b["kind"] for b in body["blocks"]]
+    assert kinds == ["markdown", "quote"]
+    quote = body["blocks"][1]["quote"]
+    assert quote["text"] == GALLOWAY_LINE
+    assert quote["speaker"] == {"name": "Scott Galloway", "slug": "scott-galloway"}
+    assert quote["episode"]["slug"] == "summarised" and quote["podcast"]["slug"] == "public-show"
+    assert quote["start_seconds"] >= 120
+    assert quote["share_id"]
+    _assert_clean(body)
+
+    listing = anon.get("/api/public/editions").json()
+    assert [e["path"] for e in listing["editions"]] == ["/who-said-what/ai/2026-12-04"]
+    assert anon.get("/api/public/editions?series=ai").json()["title"] == "Who said what: AI"
+    assert anon.get("/api/public/editions?series=tech").status_code == 404
+    assert anon.get("/api/public/editions/ai/2026-12-11").status_code == 404
+    assert anon.get("/api/public/editions/AI!/2026-12-04").status_code == 404
+
+    # The topic page and the landing link to it.
+    assert anon.get("/api/public/entities/company/nvidia").json()["edition"]["path"] == body["path"]
+    assert anon.get("/api/public/who-said-what").json()["edition"]["path"] == body["path"]
+
+
+def test_withdrawn_edition_is_gone(anon, app_state):
+    from thestill.services.abuse.actor import Actor
+
+    _seed_edition_corpus(app_state)
+    _publish(app_state, _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE)))
+    assert app_state.edition_service.withdraw("ai", "2026-12-04", actor=Actor.cli(), reason="test")
+    api_public._edition_cache.clear()
+    assert anon.get("/api/public/editions/ai/2026-12-04").status_code == 404
+    assert anon.get("/api/public/editions").json()["editions"] == []
+    assert anon.get("/api/public/entities/company/nvidia").json()["edition"] is None
+
+
+def test_edition_drops_a_quote_whose_speaker_was_hidden_since(anon, app_state):
+    _seed_edition_corpus(app_state)
+    _publish(app_state, _edition_source(("2:00", "Scott Galloway", GALLOWAY_LINE)))
+    app_state.entity_repository.set_entity_public_hidden("person:scott-galloway", True)
+    clear_public_caches()
+    api_public._edition_cache.clear()
+    body = anon.get("/api/public/editions/ai/2026-12-04").json()
+    assert [b["kind"] for b in body["blocks"]] == ["markdown"]

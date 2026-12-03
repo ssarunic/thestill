@@ -1891,6 +1891,29 @@ class SqlitePodcastRepository(PodcastRepository, EpisodeRepository):
                 hits          INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (share_id, day, referrer_host)
             );
+
+            -- Spec #121: the weekly Who said what editions (alembic 0032 on
+            -- Postgres). blocks_json is the checked edition as rendered.
+            CREATE TABLE IF NOT EXISTS editions (
+                id               TEXT PRIMARY KEY NOT NULL,
+                series           TEXT NOT NULL,
+                edition_date     TEXT NOT NULL,
+                topic_entity_id  TEXT NULL,
+                title            TEXT NOT NULL,
+                standfirst       TEXT NOT NULL,
+                body_md          TEXT NOT NULL,
+                blocks_json      TEXT NOT NULL,
+                status           TEXT NOT NULL DEFAULT 'published',
+                published_by     TEXT NULL,
+                published_at     TIMESTAMP NULL,
+                withdrawn_reason TEXT NULL,
+                created_at       TIMESTAMP NOT NULL
+                                 DEFAULT (strftime('%Y-%m-%dT%H:%M:%f+00:00','now')),
+                updated_at       TIMESTAMP NOT NULL
+                                 DEFAULT (strftime('%Y-%m-%dT%H:%M:%f+00:00','now')),
+                UNIQUE (series, edition_date)
+            );
+            CREATE INDEX IF NOT EXISTS idx_editions_topic ON editions(topic_entity_id);
             """
         )
 

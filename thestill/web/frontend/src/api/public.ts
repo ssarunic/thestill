@@ -5,7 +5,7 @@
 export type PublicEntityType = 'person' | 'company' | 'product' | 'topic'
 export type PublicSpeakerRole = 'guest' | 'host' | 'recurring'
 
-interface PublicEntityRef {
+export interface PublicEntityRef {
   name: string
   type: PublicEntityType
   slug: string
@@ -126,6 +126,8 @@ export interface PublicEntityPayload {
   speakers: { name: string; slug: string; quotes: number; shows: number; image_url: string | null; quote: string | null }[]
   quote_counts: { said: number; about: number }
   indexable: boolean
+  /** Spec #121: this entity's latest Who said what edition, when there is one. */
+  edition?: PublicEditionRef | null
 }
 
 /** Spec #114: one shared quote, as it was shared (`/q/<id>`). */
@@ -181,6 +183,33 @@ export interface PublicWhoSaidWhat {
   shows: number
   speakers: number
   quotes: PublicQuote[]
+  /** Spec #121: the latest weekly edition, when there is one. */
+  edition?: PublicEditionRef | null
+}
+
+/** Spec #121 — a weekly Who said what edition, as a link. */
+export interface PublicEditionRef {
+  series: string
+  date: string
+  title: string
+  standfirst: string
+  path: string
+}
+
+export type PublicEditionBlock = { kind: 'markdown'; text: string } | { kind: 'quote'; quote: PublicQuote }
+
+export interface PublicEdition extends PublicEditionRef {
+  published_at: string | null
+  updated_at: string | null
+  topic: PublicEntityRef | null
+  blocks: PublicEditionBlock[]
+  more: PublicEditionRef[]
+}
+
+export interface PublicEditionList {
+  series: string | null
+  title: string
+  editions: PublicEditionRef[]
 }
 
 /** A 404 from the public API: the page does not exist or is not public. */
@@ -222,6 +251,8 @@ export const publicApi = {
     return get<PublicTopChart>(`/top-podcasts${qs ? `?${qs}` : ''}`)
   },
   entity: (type: string, slug: string) => get<PublicEntityPayload>(`/entities/${enc(type)}/${enc(slug)}`),
+  edition: (series: string, date: string) => get<PublicEdition>(`/editions/${enc(series)}/${enc(date)}`),
+  editions: (series: string | null) => get<PublicEditionList>(`/editions${series ? `?series=${enc(series)}` : ''}`),
   entityQuotes: (type: string, slug: string, kind: 'said' | 'about', page = 1, about?: string | null) => {
     const params = new URLSearchParams({ kind, page: String(page) })
     if (about) params.set('about', about)
@@ -251,6 +282,8 @@ export const publicKeys = {
   whoSaidWhat: () => ['public', 'who-said-what'] as const,
   /** A Markdown help page, filled (``Help.tsx``; spec #121 server-writes it). */
   help: (doc: string) => ['public', 'help', doc] as const,
+  edition: (series: string, date: string) => ['public', 'edition', series, date] as const,
+  editions: (series: string | null) => ['public', 'editions', series ?? ''] as const,
 }
 
 export type PublicQueryName = keyof typeof publicKeys
