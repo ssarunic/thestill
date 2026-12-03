@@ -351,7 +351,7 @@ def test_links_are_canonical(site, app_state):
     _seed_people(app_state)
     page = _parse(site.get(EPISODE).text)
     internal = re.compile(
-        r"^/(?:|top|terms|privacy|how-this-is-made|podcasts/[a-z0-9-]+(?:/episodes/[a-z0-9-]+(?:#t=\d+)?)?|entities/[a-z]+/[a-z0-9-]+)$"
+        r"^/(?:|top|terms|privacy|how-this-is-made|who-said-what(?:/[a-z0-9-]+){0,2}|podcasts/[a-z0-9-]+(?:/episodes/[a-z0-9-]+(?:#t=\d+)?)?|entities/[a-z]+/[a-z0-9-]+)$"
     )
     for href in page.hrefs:
         assert "?t=" not in href and "?page=" not in href, href

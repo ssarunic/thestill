@@ -38,6 +38,8 @@ describe('sign-in links (spec #102)', () => {
   it('sends Not now back to public pages only', () => {
     expect(notNowPath('/podcasts/prof-g/episodes/a?t=12')).toBe('/podcasts/prof-g/episodes/a?t=12')
     expect(notNowPath('/entities/company/nvidia')).toBe('/entities/company/nvidia')
+    expect(notNowPath('/how-this-is-made')).toBe('/how-this-is-made')
+    expect(notNowPath('/who-said-what/ai/2026-12-04')).toBe('/who-said-what/ai/2026-12-04')
     expect(notNowPath('/inbox')).toBe('/')
     expect(notNowPath(null)).toBe('/')
   })

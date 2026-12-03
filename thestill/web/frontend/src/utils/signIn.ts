@@ -54,7 +54,7 @@ export function followSlugFromNext(next: string | null): string | null {
 }
 
 // Pages a signed-out visitor can open (spec #94 PublicApp routes).
-const PUBLIC_PATH = /^\/(?:top|terms|privacy|claude|how-this-is-made|podcasts\/[^/]+(?:\/episodes\/[^/]+)?|entities\/[^/]+\/[^/]+)?\/?$/
+const PUBLIC_PATH = /^\/(?:top|terms|privacy|claude|how-this-is-made|who-said-what(?:\/[^/]+){0,2}|podcasts\/[^/]+(?:\/episodes\/[^/]+)?|entities\/[^/]+\/[^/]+)?\/?$/
 
 /** Where "Not now" on /login goes: back to ``next`` when it is a public
  * page, else home (a signed-in path would only ask for sign-in again). */
