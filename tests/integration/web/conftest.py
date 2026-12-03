@@ -124,7 +124,25 @@ def app_state(app_config: Config) -> AppState:
     from thestill.repositories.factory import make_repositories
     from thestill.services.abuse.wiring import build_abuse_services
 
-    abuse = build_abuse_services(app_config, make_repositories(app_config))
+    repos = make_repositories(app_config)
+    abuse = build_abuse_services(app_config, repos)
+
+    # Spec #121 — the weekly editions, wired as ``create_app`` wires them.
+    from thestill.services.edition_service import EditionService
+    from thestill.services.quote_share_service import QuoteShareService
+    from thestill.web.public_access import PublicVisibility
+
+    quote_share_service = QuoteShareService(repos.quote_share, app_config, settings=abuse.settings, audit=abuse.audit)
+    visibility = PublicVisibility(repository, entity_repository)
+    edition_service = EditionService(
+        repos.edition,
+        podcast_service=podcast_service,
+        repository=repository,
+        entity_repository=entity_repository,
+        episode_is_public=lambda podcast, episode: visibility.episode_is_public(str(podcast.id), episode),
+        quote_share_service=quote_share_service,
+        audit=abuse.audit,
+    )
 
     return AppState(
         config=app_config,
@@ -149,6 +167,7 @@ def app_state(app_config: Config) -> AppState:
         briefing_service=briefing_service,
         entity_repository=entity_repository,
         refresh_on_open=refresh_on_open,
+        edition_service=edition_service,
         abuse=abuse,
     )
 

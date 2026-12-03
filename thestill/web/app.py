@@ -59,8 +59,10 @@ from ..services.auth_service import AuthService
 from ..services.briefing_renderer import BriefingRenderer
 from ..services.briefing_script_generator import BriefingScriptGenerator
 from ..services.briefing_service import BriefingService
+from ..services.edition_service import EditionService
 from ..services.import_service import ImportService
 from ..services.inbox_service import InboxService
+from ..services.indexnow import IndexNow
 from ..services.listening_progress_service import ListeningProgressService
 from ..services.mcp_token_service import McpTokenService
 from ..services.narration import NarrationGenerator, NarrationRunner
@@ -94,7 +96,7 @@ from .dependencies import (
 from .error_handlers import register_abuse_handlers
 from .mcp_oauth import OAUTH_PATHS, build_mcp_oauth
 from .middleware import BodySizeLimitMiddleware, LoggingMiddleware, SecurityHeadersMiddleware
-from .public_access import has_valid_session
+from .public_access import PublicVisibility, has_valid_session
 from .public_docs import static_dir as public_static_dir
 from .public_prerender import Outcome, get_prerenderer, inject_body
 from .public_shell import (
@@ -437,6 +439,11 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
         enabled=is_refresh_on_open_enabled(),
     )
 
+    quote_share_service = QuoteShareService(repos.quote_share, config, settings=abuse.settings, audit=abuse.audit)
+    # Spec #121 — editions check their quotes against the same public rule
+    # as the pages (its own instance: AppState does not exist yet).
+    edition_visibility = PublicVisibility(repository, entity_repository)
+
     app_state = AppState(
         config=config,
         path_manager=path_manager,
@@ -492,7 +499,17 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
         analytics_sink=make_analytics_sink(config),
         episode_view_repository=repos.episode_view,
         public_page_view_repository=repos.public_page_view,
-        quote_share_service=QuoteShareService(repos.quote_share, config, settings=abuse.settings, audit=abuse.audit),
+        quote_share_service=quote_share_service,
+        edition_service=EditionService(
+            repos.edition,
+            podcast_service=podcast_service,
+            repository=repository,
+            entity_repository=entity_repository,
+            episode_is_public=lambda podcast, episode: edition_visibility.episode_is_public(str(podcast.id), episode),
+            quote_share_service=quote_share_service,
+            audit=abuse.audit,
+            indexnow=IndexNow(config),
+        ),
         abuse=abuse,
         # Spec #110 — the transcript editor: op log for every reader, the
         # service for the admin routes and the idle-refresh sweep.

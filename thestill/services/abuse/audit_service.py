@@ -68,6 +68,9 @@ AUDIT_ACTIONS = (
     "episode.fold_import_twin",
     # Quote shares (spec #114)
     "quote_share.revoke",
+    # Weekly editions (spec #121)
+    "edition.publish",
+    "edition.withdraw",
 )
 
 

@@ -37,6 +37,7 @@ const Entities = lazy(() => import('./pages/Entities'))
 const Login = lazy(() => import('./pages/Login'))
 const LegalPage = lazy(() => import('./pages/public/LegalPage'))
 const HelpPage = lazy(() => import('./pages/public/HelpPage'))
+const EditionPage = lazy(() => import('./pages/public/EditionPage'))
 const OAuthConsent = lazy(() => import('./pages/OAuthConsent'))
 // Spec #110 — the admin transcript editor, its own screen outside the layout.
 const TranscriptEditorPage = lazy(() => import('./pages/TranscriptEditorPage'))
@@ -138,6 +139,20 @@ function App() {
           </Suspense>
         } />
       ))}
+
+      {/* Spec #121 — the weekly editions, readable signed in or not. */}
+      {['/who-said-what', '/who-said-what/:series'].map((path) => (
+        <Route key={path} path={path} element={
+          <Suspense fallback={<PageLoader />}>
+            <EditionPage index />
+          </Suspense>
+        } />
+      ))}
+      <Route path="/who-said-what/:series/:date" element={
+        <Suspense fallback={<PageLoader />}>
+          <EditionPage />
+        </Suspense>
+      } />
 
       {/* Protected routes with layout */}
       <Route path="/" element={

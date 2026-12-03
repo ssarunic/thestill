@@ -6,7 +6,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import PublicLayout from './components/public/PublicLayout'
 import PublicPageViews from './analytics/PublicPageViews'
-import { EntityPage, Episode, Help, Landing, Show, TopChart } from './pages/public/registry'
+import { EntityPage, Edition, EditionIndex, Episode, Help, Landing, Show, TopChart } from './pages/public/registry'
 
 const Legal = lazy(() => import('./pages/public/Legal'))
 const NotFound = lazy(() => import('./pages/public/NotFound'))
@@ -41,6 +41,9 @@ export default function PublicApp() {
           ['/privacy', <Legal doc="privacy" />],
           ['/claude', <Help doc="claude" />],
           ['/how-this-is-made', <Help doc="how-this-is-made" />],
+          ['/who-said-what', <EditionIndex />],
+          ['/who-said-what/:series', <EditionIndex />],
+          ['/who-said-what/:series/:date', <Edition />],
         ].map(([path, element]) => (
           <Route key={path as string} path={path as string} element={<Suspense fallback={null}>{element}</Suspense>} />
         ))}

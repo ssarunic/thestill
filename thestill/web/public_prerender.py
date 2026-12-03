@@ -70,7 +70,7 @@ BOOTSTRAP_ID = "thestill-bootstrap"
 BOOTSTRAP_VERSION = 1
 
 #: Page kinds that get server-written content.
-PRERENDER_KINDS = frozenset({"episode", "podcast", "entity", "landing", "top", "doc"})
+PRERENDER_KINDS = frozenset({"episode", "podcast", "entity", "landing", "top", "doc", "edition", "edition_index"})
 
 _DESCRIPTION_WORDS = 80
 _MORE_FROM = 3
@@ -86,6 +86,12 @@ _LANDING_STANDFIRST = (
 )
 FOOTER_LINE = "Who said what, this week."
 FOOTER_NOTE = "Found a mistake in a quote? Report it from the quote."
+# Spec #121 A4 — the weekly editions.
+EDITIONS_STANDFIRST = (
+    "Each week, what was said on the podcasts, written by a person. Every quote is attributed, timed and "
+    "checked against the transcript."
+)
+EDITION_LINK = "Read this week's edition →"
 _OUTCOMES = (
     (
         "Your morning briefing",
@@ -110,8 +116,15 @@ UI_STRINGS = frozenset(
         "Terms",
         "Privacy",
         "How this is made",
+        "Who said what",
         "·",
         FOOTER_NOTE,
+        # Editions (spec #121).
+        EDITIONS_STANDFIRST,
+        EDITION_LINK,
+        "More editions",
+        "No editions yet.",
+        "Edition of",
         # Episode page.
         "With",
         "and",
@@ -209,6 +222,8 @@ UI_STRINGS = frozenset(
 UI_PATTERNS: Tuple[re.Pattern, ...] = (
     re.compile(r"^\+?\d+(?:×| ep)?$"),
     re.compile(r"^\d+:\d{2}(?::\d{2})?$"),
+    # Spec #120: a checked quote's "Play from 2:00" (QuoteCard's ``play``).
+    re.compile(r"^Play from \d+:\d{2}(?::\d{2})?$"),
 )
 
 _MENTIONED_TITLES = {
@@ -446,6 +461,10 @@ def _chrome(page_path: str, main: str) -> str:
                 text("·"),
                 " ",
                 el("a", text("Privacy"), href="/privacy"),
+                " ",
+                text("·"),
+                " ",
+                el("a", text("Who said what"), href="/who-said-what"),
                 " ",
                 text("·"),
                 " ",
@@ -900,6 +919,10 @@ def entity_fallback(state: "AppState", entity_type: str, slug: str, header_only:
         if is_person and stats["since"]:
             meta.append(text("since") + " " + _date(stats["since"]))
         hero_parts.append(el("p", *_separated(meta), class_="ts-meta"))
+    edition = payload.get("edition")
+    if edition:
+        # Spec #121: this entity's latest Who said what edition.
+        hero_parts.append(el("p", el("a", text(EDITION_LINK), href=edition["path"], class_="ts-link")))
     hero = el("section", el("div", *hero_parts, class_="ts-hero-body"), class_="ts-hero")
 
     parts: List[str] = [hero]
@@ -1130,6 +1153,11 @@ def landing_fallback(state: "AppState", header_only: bool) -> Fallback:
                     class_="ts-h2",
                 ),
                 el("p", el("a", text("See all →"), href=entity_path(subject), class_="ts-link")),
+                (
+                    el("p", el("a", text(EDITION_LINK), href=trending["edition"]["path"], class_="ts-link"))
+                    if trending.get("edition")
+                    else ""
+                ),
                 el(
                     "p",
                     text("Discussed by")
@@ -1251,6 +1279,71 @@ def doc_fallback(state: "AppState", doc: str) -> Optional[Fallback]:
     return Fallback(_chrome(f"/{doc}", el("div", article, class_="ts-container")), [query("help", [doc], markdown)])
 
 
+def _edition_list(editions: List[Dict[str, Any]]) -> str:
+    return el(
+        "ul",
+        *(
+            el(
+                "li",
+                el("a", text(item["title"]), href=item["path"], class_="ts-eprow-title"),
+                " ",
+                _date(item["date"]),
+                el("p", text(item["standfirst"]), class_="ts-muted"),
+                class_="ts-eprow",
+            )
+            for item in editions
+        ),
+        class_="ts-edition-list",
+    )
+
+
+def edition_fallback(state: "AppState", series: str, day: str) -> Fallback:
+    """Spec #121 — one weekly edition: prose and checked quote cards."""
+    from .routes import api_public as api
+
+    payload = api.public_edition_payload(state, series, day)
+    body: List[str] = []
+    for block in payload["blocks"]:
+        if block["kind"] == "markdown":
+            body.append(el("div", render_markdown(block["text"]), class_="ts-summary"))
+        else:
+            body.append(_quote(block["quote"], show_show=True, play=True))
+    hero = el(
+        "section",
+        el("p", text("Edition of") + " " + _date(payload["date"]), class_="ts-eyebrow"),
+        el("h1", text(payload["title"]), class_="ts-page-title"),
+        el("p", text(payload["standfirst"]), class_="ts-standfirst"),
+        class_="ts-hero",
+    )
+    if payload["more"]:
+        # Inside the column, as Edition.tsx has it.
+        body.append(_section("More editions", _edition_list(payload["more"]), class_="ts-section"))
+    return Fallback(
+        _chrome(
+            payload["path"], el("article", hero, el("div", *body, class_="ts-stack ts-edition"), class_="ts-container")
+        ),
+        [query("edition", [series, day], payload)],
+    )
+
+
+def edition_index_fallback(state: "AppState", series: Optional[str]) -> Fallback:
+    from .routes import api_public as api
+
+    payload = api.public_editions_payload(state, series)
+    path = f"/who-said-what/{series}" if series else "/who-said-what"
+    hero = el(
+        "section",
+        el("h1", text(payload["title"]), class_="ts-page-title"),
+        el("p", text(EDITIONS_STANDFIRST), class_="ts-standfirst"),
+        class_="ts-hero",
+    )
+    listing = _edition_list(payload["editions"]) if payload["editions"] else el("p", text("No editions yet."))
+    return Fallback(
+        _chrome(path, el("article", hero, listing, class_="ts-container")),
+        [query("editions", [series], payload)],
+    )
+
+
 def build_fallback(
     state: "AppState", path: str, header_only: bool, request: Optional["Request"] = None
 ) -> Optional[Fallback]:
@@ -1264,6 +1357,10 @@ def build_fallback(
         return landing_fallback(state, header_only)
     if kind == "doc":
         return doc_fallback(state, parts[0])
+    if kind == "edition":
+        return edition_fallback(state, parts[1], parts[2])
+    if kind == "edition_index":
+        return edition_index_fallback(state, parts[1] if len(parts) == 2 else None)
     if kind == "top":
         from .routes.api_public import shell_visitor_country
 

@@ -47,6 +47,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from structlog import get_logger
 
+from ...core.editions import SERIES_RE as _SERIES_RE
+from ...core.editions import parse_edition_date
 from ...models.entities import display_name
 from ...repositories.public_quotes import QuoteFilter, days_ago
 from ...services.analytics_sink import PublicPageView, PublicQuoteShared
@@ -1016,9 +1018,12 @@ def public_entity_payload(state: AppState, entity_type: str, slug: str) -> Dict[
     """The cached public entity payload (also used by the page shell's head tags)."""
     visibility = get_public_visibility(state)
     entity_id = _public_entity_id(state, visibility, entity_type, slug)
-    return _entity_cache.get_or_compute(
+    payload = _entity_cache.get_or_compute(
         (entity_id, visibility.fingerprint()), lambda: _build_entity_payload(state, visibility, entity_id)
     )
+    # Spec #121: the latest Who said what edition about this entity, read
+    # outside the ten-minute payload cache so a new edition links at once.
+    return {**payload, "edition": latest_edition(state, entity_id)}
 
 
 def current_entity_path(state: AppState, entity_type: str, slug: str, payload: Dict[str, Any]) -> Optional[str]:
@@ -1371,9 +1376,11 @@ def get_who_said_what(
 
 
 def public_who_said_what_payload(state: AppState) -> Dict[str, Any]:
-    """The landing's "Who said what this week" (cached half an hour)."""
+    """The landing's "Who said what this week" (cached half an hour), and
+    the latest weekly edition (spec #121), read on its own shorter cache."""
     visibility = get_public_visibility(state)
-    return _trending_cache.get_or_compute(visibility.fingerprint(), lambda: _pick_trending(state))
+    trending = _trending_cache.get_or_compute(visibility.fingerprint(), lambda: _pick_trending(state))
+    return {**trending, "edition": latest_edition(state)}
 
 
 def _pick_trending(state: AppState) -> Dict[str, Any]:
@@ -1413,6 +1420,224 @@ def _pick_trending(state: AppState) -> Dict[str, Any]:
         }
         break
     return payload
+
+
+# ---------------------------------------------------------------------------
+# Spec #121 — the weekly Who said what editions
+# ---------------------------------------------------------------------------
+
+_EDITION_TTL_SECONDS = 60.0
+_edition_cache = TtlCache(_EDITION_TTL_SECONDS, max_size=128)
+_EDITIONS_LISTED = 52
+
+
+def series_label(series: str) -> str:
+    """How a series is named on the page: ``ai`` → AI, ``tech-policy`` → Tech policy."""
+    return series.upper() if len(series) <= 3 else series.replace("-", " ").capitalize()
+
+
+def _edition_ref(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "series": row["series"],
+        "date": row["edition_date"],
+        "title": row["title"],
+        "standfirst": row["standfirst"],
+        "path": f"/who-said-what/{row['series']}/{row['edition_date']}",
+    }
+
+
+def _current_speaker(state: AppState, block: Dict[str, Any], speakers_now: Dict[int, str]) -> Optional[str]:
+    """The entity speaking the quote now: the transcript's speaker for its
+    segment (a spec #110 rename reaches here), when that is the one the
+    edition was checked against or the one it was merged into. None means
+    the quote no longer stands as checked."""
+    stored = str(block["speaker_entity_id"])
+    now = speakers_now.get(int(block["segment_id"]))
+    if now is None:
+        return None
+    if now == stored:
+        return now
+    merged_into = state.entity_repository.get_entity_redirect(stored)
+    return now if merged_into == now else None
+
+
+def _live_share_id(state: AppState, share_id: Optional[str]) -> Optional[str]:
+    """``share_id`` while its /q link still answers; None once withdrawn."""
+    service = getattr(state, "quote_share_service", None)
+    if not share_id or service is None:
+        return share_id if service is None else None
+    try:
+        return share_id if service.resolve(share_id) is not None else None
+    except ShareGone:
+        return None
+
+
+def _edition_quotes(
+    state: AppState, visibility: PublicVisibility, blocks: List[Dict[str, Any]]
+) -> Dict[int, Optional[Dict[str, Any]]]:
+    """Each quote block (by position) as a public quote card, or None when
+    it no longer stands: its episode left the public pages, the transcript
+    now gives the words to someone else, or its speaker was hidden."""
+    quotes = [(i, b) for i, b in enumerate(blocks) if b.get("kind") == "quote"]
+    by_episode: Dict[str, Any] = {}
+    speakers: Dict[str, Dict[int, str]] = {}
+    queries = state.entity_repository.public_quote_queries()
+    for _i, block in quotes:
+        episode_id = str(block["episode_id"])
+        if episode_id not in by_episode:
+            by_episode[episode_id] = state.repository.get_episode(episode_id)
+            speakers[episode_id] = {
+                int(row["segment_id"]): str(row["speaker_id"]) for row in queries.segment_speakers(episode_id)
+            }
+    current = {i: _current_speaker(state, b, speakers[str(b["episode_id"])]) for i, b in quotes}
+    refs = _entity_refs(state, visibility, [c for c in current.values() if c])
+    out: Dict[int, Optional[Dict[str, Any]]] = {}
+    for i, block in quotes:
+        found = by_episode[str(block["episode_id"])]
+        speaker_id = current[i]
+        if not found or speaker_id is None or speaker_id not in refs:
+            out[i] = None
+            continue
+        podcast, episode = found
+        if not visibility.episode_is_public(str(podcast.id), episode):
+            out[i] = None
+            continue
+        out[i] = {
+            "text": block["text"],
+            "start_seconds": int(block["start_ms"]) // 1000,
+            "share_id": _live_share_id(state, block.get("share_id")),
+            "speaker": {"name": refs[speaker_id]["name"], "slug": refs[speaker_id]["slug"]},
+            "about": None,
+            "episode": {
+                "slug": episode.slug,
+                "title": episode.title,
+                "pub_date": _iso(episode.pub_date),
+                "image_url": episode.image_url or podcast.image_url,
+            },
+            "podcast": {"slug": podcast.slug, "title": podcast.title},
+        }
+    return out
+
+
+def _build_edition_payload(state: AppState, visibility: PublicVisibility, series: str, day: str) -> Dict[str, Any]:
+    service = getattr(state, "edition_service", None)
+    row = service.get(series, day) if service is not None else None
+    if row is None:
+        raise _not_found("Edition")
+    if row["status"] != "published":
+        # Withdrawn (spec #121 A4): gone for good, so search engines drop it.
+        raise HTTPException(status_code=410, detail="This edition was withdrawn.")
+    blocks = row.get("blocks") or []
+    cards = _edition_quotes(state, visibility, blocks)
+    topic_id = row.get("topic_entity_id")
+    topic_refs = _entity_refs(state, visibility, [topic_id] if topic_id else [])
+    out: List[Dict[str, Any]] = []
+    for index, block in enumerate(blocks):
+        if block.get("kind") == "markdown":
+            out.append({"kind": "markdown", "text": block["text"]})
+        elif cards.get(index) is not None:
+            out.append({"kind": "quote", "quote": cards[index]})
+        else:
+            logger.info("edition_quote_withheld", series=series, edition_date=day, episode_id=block.get("episode_id"))
+    others = [_edition_ref(r) for r in service.list_published(series, limit=6) if r["edition_date"] != day][:5]
+    return {
+        **_edition_ref(row),
+        "published_at": _iso(row.get("published_at")),
+        "updated_at": _iso(row.get("updated_at")),
+        "topic": {k: topic_refs[topic_id][k] for k in ("name", "type", "slug")} if topic_id in topic_refs else None,
+        "blocks": out,
+        "more": others,
+    }
+
+
+def public_edition_payload(state: AppState, series: str, day: str) -> Dict[str, Any]:
+    """One published edition (cached a minute, so a publish shows at once).
+    Raises 404 for none, 410 for a withdrawn one."""
+    if not _SERIES_RE.match(series) or parse_edition_date(day) is None:
+        raise _not_found("Edition")
+    visibility = get_public_visibility(state)
+    status, payload = _edition_cache.get_or_compute(
+        ("edition", series, day, visibility.fingerprint()),
+        lambda: _try_edition(state, visibility, series, day),
+    )
+    if payload is None:
+        raise HTTPException(status_code=status, detail="Edition not found" if status == 404 else "Edition withdrawn")
+    return payload
+
+
+def _try_edition(
+    state: AppState, visibility: PublicVisibility, series: str, day: str
+) -> Tuple[int, Optional[Dict[str, Any]]]:
+    try:
+        return 200, _build_edition_payload(state, visibility, series, day)
+    except HTTPException as exc:
+        return exc.status_code, None
+
+
+def public_editions_payload(state: AppState, series: Optional[str] = None) -> Dict[str, Any]:
+    """Published editions, newest first: every series, or one."""
+    if series is not None and not _SERIES_RE.match(series):
+        raise _not_found("Edition")
+    service = getattr(state, "edition_service", None)
+
+    def build() -> Dict[str, Any]:
+        rows = service.list_published(series, limit=_EDITIONS_LISTED) if service is not None else []
+        title = f"Who said what: {series_label(series)}" if series else "Who said what"
+        return {"series": series, "title": title, "editions": [_edition_ref(r) for r in rows]}
+
+    payload = _edition_cache.get_or_compute(("editions", series), build)
+    if series is not None and not payload["editions"]:
+        raise _not_found("Edition")
+    return payload
+
+
+def latest_edition(state: AppState, topic_entity_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The newest published edition (of a topic's series, when given), as a
+    link; None when there is none. Never raises: a link is optional."""
+    service = getattr(state, "edition_service", None)
+    if service is None:
+        return None
+
+    def build() -> Optional[Dict[str, Any]]:
+        try:
+            if topic_entity_id is not None:
+                row = service.latest_for_topic(topic_entity_id)
+            else:
+                rows = service.list_published(limit=1)
+                row = rows[0] if rows else None
+        except Exception:  # noqa: BLE001 - the page renders without the link
+            logger.warning("latest_edition_failed", topic=topic_entity_id, exc_info=True)
+            return None
+        return _edition_ref(row) if row else None
+
+    return _edition_cache.get_or_compute(("latest", topic_entity_id), build)
+
+
+@router.get("/editions")
+def get_editions(
+    request: Request,
+    response: Response,
+    series: Optional[str] = Query(None),
+    state: AppState = Depends(get_app_state),
+) -> dict:
+    """Published Who said what editions, newest first (spec #121)."""
+    payload = public_editions_payload(state, series)
+    apply_public_cache_headers(request, response)
+    return api_response(payload)
+
+
+@router.get("/editions/{series}/{edition_date}")
+def get_edition(
+    series: str,
+    edition_date: str,
+    request: Request,
+    response: Response,
+    state: AppState = Depends(get_app_state),
+) -> dict:
+    """One edition: its prose and its checked quotes (spec #121)."""
+    payload = public_edition_payload(state, series, edition_date)
+    apply_public_cache_headers(request, response)
+    return api_response(payload)
 
 
 # ---------------------------------------------------------------------------
@@ -1465,6 +1690,11 @@ def _counted_object_id(state: AppState, path: str, kind: str) -> Optional[str]:
         if kind == "entity":
             entity_id = _entity_id_from_path(state.entity_repository, parts[1], parts[2])
             return entity_id if visibility.entity_is_public(entity_id) else None
+        if kind == "edition":
+            # Spec #121: an edition by series/date; the archive pages as ''.
+            if len(parts) < 3:
+                return ""
+            return f"{parts[1]}/{public_edition_payload(state, parts[1], parts[2])['date']}"
     except HTTPException:
         return None
     return None

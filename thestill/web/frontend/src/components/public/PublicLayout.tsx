@@ -46,7 +46,7 @@ function SiteFooter() {
             Open source on GitHub
           </a>{' '}
           · <Link to="/terms">Terms</Link> · <Link to="/privacy">Privacy</Link> ·{' '}
-          <Link to="/how-this-is-made">How this is made</Link> · Found a mistake in a quote? Report it from the quote.
+          <Link to="/who-said-what">Who said what</Link> · <Link to="/how-this-is-made">How this is made</Link> · Found a mistake in a quote? Report it from the quote.
         </p>
       </div>
     </footer>

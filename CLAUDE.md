@@ -66,6 +66,16 @@ thestill sync-track backfill [--podcast-id X] [--since-days N] [--max-episodes N
 thestill quote-share list --podcast-id X --episode <slug> [--json]   # each link, its opens, live or withdrawn
 thestill quote-share revoke <id> --reason "..."                       # 410 from then on, card deleted, audited
 
+# Weekly "Who said what" editions (spec #121): hand-written Markdown, every
+# :::quote checked against the transcript (words + speaker) before publishing.
+# Live at once at /who-said-what/<series>/<date>; republishing a date replaces it.
+thestill edition check data/editions/ai/2026-12-04.md
+thestill edition publish data/editions/ai/2026-12-04.md [--dry-run]
+# On prod the file is on the laptop: "-" reads stdin.
+# base64 -i FILE | (SSM) base64 -d | sudo docker exec -i thestill thestill edition publish -
+thestill edition withdraw ai 2026-12-04 --reason "..."   # audited
+thestill edition list [--json]
+
 # Summary genre profiles (spec #98): override > Apple category > general;
 # genre profiles only apply once listed in SUMMARY_PROFILES_ENABLED.
 thestill summary-profiles                  # each show's profile and why

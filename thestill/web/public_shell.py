@@ -43,12 +43,16 @@ from xml.sax.saxutils import escape as xml_escape
 import structlog
 from structlog import get_logger
 
+from ..core.editions import SERIES_RE as _SERIES_RE
+from ..core.editions import parse_edition_date
 from ..utils.user_agent import crawler_family
 from .middleware.rate_limit import allow_public_request
 from .public_access import (
+    CacheMiss,
     EntityIndexFacts,
     PublicVisibility,
     TtlCache,
+    cache_only,
     entity_is_indexable,
     entity_noindex_ids,
     get_public_visibility,
@@ -110,6 +114,10 @@ def shell_kind(path: str) -> Optional[str]:
         return "top"
     if len(parts) == 1 and parts[0] in _DOC_PATHS:
         return "doc"
+    if parts[0] == "who-said-what" and len(parts) <= 2:
+        return "edition_index"
+    if parts[0] == "who-said-what" and len(parts) == 3:
+        return "edition"
     if parts[0] == "podcasts" and len(parts) == 2:
         return "podcast"
     if parts[0] == "podcasts" and len(parts) == 4 and parts[2] == "episodes":
@@ -331,6 +339,12 @@ class ShellRenderer:
             if parts[1] not in _ENTITY_TYPES or not _SLUG_RE.match(parts[2]):
                 return HeadTags(status_code=404)
             return self._cached(path, request, lambda: self._entity(parts[1], parts[2]))
+        if parts[0] == "who-said-what" and len(parts) <= 3:
+            if len(parts) >= 2 and not _SERIES_RE.match(parts[1]):
+                return HeadTags(status_code=404)
+            if len(parts) == 3 and parse_edition_date(parts[2]) is None:
+                return HeadTags(status_code=404)
+            return self._from_payload(request, lambda: self._edition(parts))
         # Signed-in app paths and anything unknown: default tags, never indexed.
         return HeadTags()
 
@@ -354,10 +368,23 @@ class ShellRenderer:
             self._cache.put(cache_key, tags)
         return tags
 
+    def _from_payload(self, request: "Request", build) -> HeadTags:
+        """Tags built from a payload's own short cache, never kept here, so
+        a publish or withdrawal (spec #121) shows in the head as soon as in
+        the page. Only a payload miss costs an anonymous caller a token."""
+        try:
+            with cache_only():
+                return build()
+        except CacheMiss:
+            pass
+        if not has_valid_session(request) and not allow_public_request(request):
+            raise LookupThrottled()
+        return build()
+
     @staticmethod
     def is_lookup_path(path: str) -> bool:
         """True for paths whose tags come from a repository lookup."""
-        return path.strip("/").split("/")[0] in ("podcasts", "entities")
+        return path.strip("/").split("/")[0] in ("podcasts", "entities", "who-said-what")
 
     def clear(self) -> None:
         self._cache.clear()
@@ -419,6 +446,54 @@ class ShellRenderer:
             "and your rights."
         )
         return HeadTags(title=f"{name} · {SITE_NAME}", description=description, canonical_path=f"/{kind}", index=False)
+
+    def _edition(self, parts: List[str]) -> HeadTags:
+        """Spec #121 — an edition, a series' editions, or every edition."""
+        from fastapi import HTTPException
+
+        from .public_docs import operator_value
+        from .routes.api_public import public_edition_payload, public_editions_payload
+
+        state = self._state
+        try:
+            if len(parts) == 3:
+                edition = public_edition_payload(state, parts[1], parts[2])
+            else:
+                listing = public_editions_payload(state, parts[1] if len(parts) == 2 else None)
+        except HTTPException as exc:
+            return HeadTags(status_code=410 if exc.status_code == 410 else 404)
+        if len(parts) < 3:
+            path = "/" + "/".join(parts)
+            return HeadTags(
+                title=f"{listing['title']} · {SITE_NAME}",
+                description=(
+                    "Weekly editions on what was said on the podcasts, written by a person, with every quote "
+                    "attributed, timed and checked against the transcript."
+                ),
+                canonical_path=path,
+                index=bool(listing["editions"]),
+            )
+        author = operator_value("operator_name")
+        # Published early (a Friday edition on Thursday) is still modified on
+        # or after its date, never before it.
+        modified = max(edition["date"], (edition.get("updated_at") or edition["date"])[:10])
+        return HeadTags(
+            title=_with_brand(f"{edition['title']} ({edition['date']})"),
+            description=_clip(edition["standfirst"]),
+            canonical_path=edition["path"],
+            og_type="article",
+            index=True,
+            json_ld={
+                "@context": "https://schema.org",
+                "@type": "Article",
+                "headline": edition["title"],
+                "description": _clip(edition["standfirst"]),
+                "datePublished": edition["date"],
+                "dateModified": modified,
+                **({"author": {"@type": "Person", "name": author}} if author else {}),
+                "publisher": {"@type": "Organization", "name": SITE_NAME},
+            },
+        )
 
     def _podcast_or_episode(self, parts: List[str]) -> HeadTags:
         """Head tags from the cached slug lookups the public API shares
@@ -639,6 +714,7 @@ _ROBOTS_RULES = (
     "Allow: /top",
     "Allow: /claude",
     "Allow: /how-this-is-made",
+    "Allow: /who-said-what",
     "Allow: /podcasts/",
     "Allow: /entities/",
     "Allow: /api/auth/status",
@@ -736,6 +812,22 @@ class SitemapBuilder:
         urls.extend((path, None) for path in self._entity_paths(role_ids))
         return urls
 
+    def _edition_urls(self) -> List[Tuple[str, Optional[str]]]:
+        service = getattr(self._state, "edition_service", None)
+        if service is None:
+            return []
+        rows = service.list_published(limit=10_000)
+        if not rows:
+            return []
+        urls: List[Tuple[str, Optional[str]]] = [("/who-said-what", None)]
+        for series in dict.fromkeys(row["series"] for row in rows):
+            urls.append((f"/who-said-what/{series}", None))
+        for row in rows:
+            updated = row.get("updated_at")
+            lastmod = updated.isoformat() if hasattr(updated, "isoformat") else (str(updated) if updated else None)
+            urls.append((f"/who-said-what/{row['series']}/{row['edition_date']}", lastmod))
+        return urls
+
     def _entity_paths(self, role_ids: Set[str]) -> List[str]:
         """Person and entity pages the indexing rule keeps (spec #105
         decision 3, the same :func:`entity_is_indexable` the page uses for
@@ -826,7 +918,10 @@ class SitemapBuilder:
     def urls(self) -> List[Tuple[str, Optional[str]]]:
         # Keyed on the visibility fingerprint: a takedown drops its URLs on
         # the next hidden-set refresh, not an hour later.
-        return self._cache.get_or_compute(get_public_visibility(self._state).fingerprint(), self._collect)
+        cached = self._cache.get_or_compute(get_public_visibility(self._state).fingerprint(), self._collect)
+        # Spec #121: editions are read on every request (a handful of rows),
+        # so a publish or withdrawal is in the sitemap at once, not an hour on.
+        return cached + self._edition_urls()
 
     def render(self, page: Optional[int] = None) -> Optional[str]:
         """The sitemap (``page=None``), a sitemap index past 40k URLs, or one

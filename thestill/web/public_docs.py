@@ -56,6 +56,20 @@ def fill_placeholders(markdown: str, values: Dict[str, object]) -> str:
     return _PLACEHOLDER_RE.sub(replace, markdown)
 
 
+def _operator(root: Optional[Path] = None) -> Dict[str, object]:
+    try:
+        return json.loads(((root or static_dir()) / "legal" / "operator.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def operator_value(key: str, root: Optional[Path] = None) -> Optional[str]:
+    """One string from ``legal/operator.json`` (the operator's name, for
+    an edition's author), or None."""
+    value = _operator(root).get(key)
+    return value if isinstance(value, str) and value else None
+
+
 def load_doc(doc: str, public_base_url: str, root: Optional[Path] = None) -> Optional[str]:
     """The filled Markdown of a public doc, or None when the build has none.
 
@@ -70,9 +84,6 @@ def load_doc(doc: str, public_base_url: str, root: Optional[Path] = None) -> Opt
     except OSError:
         logger.warning("public_doc_missing", doc=doc)
         return None
-    try:
-        values: Dict[str, object] = json.loads((base / "legal" / "operator.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        values = {}
+    values = _operator(base)
     values["connector_address"] = f"{public_base_url.rstrip('/')}/mcp"
     return fill_placeholders(markdown, values)

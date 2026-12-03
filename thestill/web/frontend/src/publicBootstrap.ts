@@ -10,9 +10,9 @@ import { publicKeys, type PublicQueryName } from './api/public'
 export const BOOTSTRAP_ID = 'thestill-bootstrap'
 export const BOOTSTRAP_VERSION = 1
 
-export type PrerenderedPage = 'episode' | 'podcast' | 'entity' | 'landing' | 'top' | 'doc'
+export type PrerenderedPage = 'episode' | 'podcast' | 'entity' | 'landing' | 'top' | 'doc' | 'edition' | 'edition_index'
 
-const PAGES: readonly PrerenderedPage[] = ['episode', 'podcast', 'entity', 'landing', 'top', 'doc']
+const PAGES: readonly PrerenderedPage[] = ['episode', 'podcast', 'entity', 'landing', 'top', 'doc', 'edition', 'edition_index']
 
 interface BootstrapEntry {
   query: PublicQueryName
