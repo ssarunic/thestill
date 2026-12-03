@@ -1920,7 +1920,7 @@ class SqlitePodcastRepository(PodcastRepository, EpisodeRepository):
             );
             CREATE INDEX IF NOT EXISTS idx_editions_topic ON editions(topic_entity_id);
 
-            -- Spec #121 A3 / #86: reports on public quotes (alembic 0033 on
+            -- Spec #121 A3 / #86: reports on public quotes (alembic 0034 on
             -- Postgres).
             CREATE TABLE IF NOT EXISTS reports (
                 id            TEXT PRIMARY KEY NOT NULL,

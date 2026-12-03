@@ -742,7 +742,7 @@ CREATE TABLE IF NOT EXISTS editions (
     UNIQUE (series, edition_date)
 );
 CREATE INDEX IF NOT EXISTS idx_editions_topic ON editions(topic_entity_id);
--- Spec #121 A3 / #86: reports on public quotes (alembic 0033).
+-- Spec #121 A3 / #86: reports on public quotes (alembic 0034).
 CREATE TABLE IF NOT EXISTS reports (
     id text PRIMARY KEY,
     user_id uuid NULL REFERENCES users(id) ON DELETE SET NULL,

@@ -371,6 +371,7 @@ is a 429 with `Retry-After` and a `quota_exceeded` body.
 | `QUOTA_IMPORTS_PER_DAY` | Imports that create a new episode, per day | `5` |
 | `QUOTA_TRANSLATIONS_PER_DAY` | Summary translations generated per day (serving an existing one is free) | `20` |
 | `QUOTA_NARRATIONS_PER_DAY` | Briefing narrations per day, manual and scheduled | `3` |
+| `REPORTS_PER_DAY` | Spec #121: quote reports ("Report a mistake") one reader may send in 24 hours, counted from their own rows in `reports` rather than the quota ledger; `0` turns the limit off | `20` |
 | `QUOTA_ENFORCE` | `false` records usage and logs `quota_would_refuse` without refusing — run this way first and compare real usage to the defaults | `true` |
 | `QUOTA_RESERVATION_TTL_SECONDS` | A reservation left unsettled this long (a process died mid-action) is released by housekeeping | `900` |
 
