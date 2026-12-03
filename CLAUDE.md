@@ -71,6 +71,8 @@ thestill quote-share revoke <id> --reason "..."                       # 410 from
 # Live at once at /who-said-what/<series>/<date>; republishing a date replaces it.
 thestill edition check data/editions/ai/2026-12-04.md
 thestill edition publish data/editions/ai/2026-12-04.md [--dry-run]
+# On prod the file is on the laptop: "-" reads stdin.
+# base64 -i FILE | (SSM) base64 -d | sudo docker exec -i thestill thestill edition publish -
 thestill edition withdraw ai 2026-12-04 --reason "..."   # audited
 thestill edition list [--json]
 
