@@ -19,7 +19,8 @@ export default function ReportPage() {
   const [error, setError] = useState<string | null>(null)
 
   const episode = request ? `/podcasts/${request.podcastSlug}/episodes/${request.episodeSlug}` : '/'
-  const back = request ? `${episode}?view=transcript&t=${request.startSeconds}` : '/'
+  // The same moment link quote cards use (``quoteUrl``); ``?t=`` is legacy (#448).
+  const back = request ? `${episode}#t=${request.startSeconds}` : '/'
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()

@@ -43,6 +43,10 @@ describe('ReportPage (spec #121 A3)', () => {
       share_id: 'abc123',
       comment: 'It was the host.',
     })
+    expect(screen.getByRole('link', { name: /Back to the episode/ })).toHaveAttribute(
+      'href',
+      '/podcasts/prof-g/episodes/portfolio#t=238',
+    )
   })
 
   it("shows the server's refusal", async () => {
