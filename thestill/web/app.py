@@ -737,6 +737,10 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
                 # Spec #110 §4 — an editing session idle for 15 minutes (or a
                 # closed tab) still gets its entity refresh.
                 PeriodicJob("transcript_edit_refresh", 300, app_state.transcript_edit_service.sweep_refreshes),
+                # Every feed refresh leaves a completed REFRESH_FEED row; prune
+                # them after a week so the tasks table stops growing without
+                # bound (episode history, DLQ and failed rows are kept).
+                PeriodicJob("feed_task_prune", 86_400, queue_manager.prune_completed_feed_tasks),
                 # Spec #118 — plan and send welcome / product-tips emails.
                 # Idempotent (send-once ledger + leased claims), so every
                 # worker may run it.

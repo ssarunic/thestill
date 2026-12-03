@@ -449,7 +449,7 @@ class TestEventLoop:
         h = Harness(tmp_path)
         token = h.mint()
 
-        def slow_get_podcasts(self):
+        def slow_get_podcasts(self, *args, **kwargs):
             time.sleep(0.8)
             return []
 

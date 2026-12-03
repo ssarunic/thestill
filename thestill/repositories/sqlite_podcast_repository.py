@@ -1038,6 +1038,11 @@ class SqlitePodcastRepository(PodcastRepository, EpisodeRepository):
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_mentions_episode_segment ON entity_mentions(episode_id, segment_id)"
             )
+            # Entity page count / per-podcast / recent-episode probes (Postgres migration 0032).
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_mentions_resolved_entity "
+                "ON entity_mentions(entity_id, episode_id) WHERE resolution_status = 'resolved'"
+            )
 
         # spec #28 §1.13.7 — mention_overrides + resolution_blacklist tables.
         # The override layer is what guarantees human corrections survive
@@ -1892,7 +1897,7 @@ class SqlitePodcastRepository(PodcastRepository, EpisodeRepository):
                 PRIMARY KEY (share_id, day, referrer_host)
             );
 
-            -- Spec #121: the weekly Who said what editions (alembic 0032 on
+            -- Spec #121: the weekly Who said what editions (alembic 0033 on
             -- Postgres). blocks_json is the checked edition as rendered.
             CREATE TABLE IF NOT EXISTS editions (
                 id               TEXT PRIMARY KEY NOT NULL,
