@@ -973,6 +973,37 @@ class PostgresQueueManager:
 
             return stats
 
+    def prune_completed_feed_tasks(self, days: int = 7, *, batch_size: int = 5000) -> int:
+        """Delete completed feed-scoped tasks (``REFRESH_FEED``) older than ``days``.
+
+        Every feed refresh leaves one completed row per podcast, so the
+        table grows without bound and the queue view's newest-completed page
+        and stage counts slow with it. Only these rows go: episode tasks are
+        the episode page's pipeline history, and failed / dead rows feed the
+        DLQ and the auto-heal sweep. Batched so a large first run never holds
+        one long delete. Returns the number of rows deleted.
+        """
+        cutoff = now_utc() - timedelta(days=days)
+        deleted = 0
+        while True:
+            with connect(self.dsn) as conn:
+                n = conn.execute(
+                    """
+                    DELETE FROM tasks WHERE id IN (
+                        SELECT id FROM tasks
+                        WHERE status = 'completed' AND podcast_id IS NOT NULL AND completed_at < %s
+                        LIMIT %s
+                    )
+                    """,
+                    (cutoff, batch_size),
+                ).rowcount
+            deleted += n or 0
+            if not n or n < batch_size:
+                break
+        if deleted:
+            logger.info("pruned_completed_feed_tasks", deleted=deleted, older_than_days=days)
+        return deleted
+
     def cleanup_old_tasks(self, days: int = 7) -> int:
         """
         Delete completed/failed/dead/superseded tasks older than specified days.

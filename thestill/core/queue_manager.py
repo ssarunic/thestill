@@ -808,6 +808,10 @@ class QueueManager:
                 WHERE podcast_id IS NOT NULL
             """
             )
+            # Queue view's newest-completed page (Postgres migration 0032).
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_tasks_completed_at ON tasks(completed_at DESC) WHERE status = 'completed'"
+            )
 
             logger.debug("Tasks table ensured")
 
@@ -1828,6 +1832,34 @@ class QueueManager:
                 stats[row["status"]] = row["count"]
 
             return stats
+
+    def prune_completed_feed_tasks(self, days: int = 7, *, batch_size: int = 5000) -> int:
+        """Delete completed feed-scoped tasks (``REFRESH_FEED``) older than ``days``.
+
+        SQLite twin of ``PostgresQueueManager.prune_completed_feed_tasks``:
+        episode tasks (pipeline history) and failed / dead rows (DLQ,
+        auto-heal) are kept. Returns the number of rows deleted.
+        """
+        deleted = 0
+        while True:
+            with self._get_connection() as conn:
+                n = conn.execute(
+                    """
+                    DELETE FROM tasks WHERE id IN (
+                        SELECT id FROM tasks
+                        WHERE status = 'completed' AND podcast_id IS NOT NULL
+                          AND julianday(completed_at) < julianday('now', '-' || ? || ' days')
+                        LIMIT ?
+                    )
+                    """,
+                    (days, batch_size),
+                ).rowcount
+            deleted += n or 0
+            if not n or n < batch_size:
+                break
+        if deleted:
+            logger.info("pruned_completed_feed_tasks", deleted=deleted, older_than_days=days)
+        return deleted
 
     def cleanup_old_tasks(self, days: int = 7) -> int:
         """

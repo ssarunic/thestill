@@ -71,7 +71,6 @@ CREATE TABLE IF NOT EXISTS users (
     status_changed_by uuid NULL,
     tokens_valid_after timestamptz NULL
 );
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 -- Spec #95 — converge databases bootstrapped before signup_source (alembic 0017).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_source text NULL;
 -- Spec #95 Layer B — per-user usage-events switch (alembic 0018).
@@ -86,7 +85,6 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS status_reason text NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status_changed_at timestamptz NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status_changed_by uuid NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS tokens_valid_after timestamptz NULL;
-CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS revoked_tokens (
     jti uuid PRIMARY KEY,
@@ -333,8 +331,7 @@ CREATE TABLE IF NOT EXISTS episodes (
     UNIQUE(podcast_id, external_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_episodes_canonical_id ON episodes(canonical_id) WHERE canonical_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_episodes_external_id ON episodes(podcast_id, external_id);
-CREATE INDEX IF NOT EXISTS idx_episodes_podcast_id ON episodes(podcast_id);
+-- (podcast_id, external_id) / podcast_id lookups ride the UNIQUE(podcast_id, external_id) index (alembic 0032).
 -- NULLS LAST matches every hot listing's ORDER BY (spec #69 Phase 1.1);
 -- the default DESC NULLS FIRST index could not serve those sorts.
 -- Migration 0007 drops the old idx_episodes_pub_date on existing DBs.
@@ -435,7 +432,6 @@ CREATE TABLE IF NOT EXISTS podcast_followers (
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE(user_id, podcast_id)
 );
-CREATE INDEX IF NOT EXISTS idx_followers_user ON podcast_followers(user_id);
 CREATE INDEX IF NOT EXISTS idx_followers_podcast ON podcast_followers(podcast_id);
 
 -- Spec #104 — a banned user's follows, moved out of podcast_followers so
@@ -662,6 +658,8 @@ CREATE INDEX IF NOT EXISTS idx_tasks_episode ON tasks(episode_id) WHERE episode_
 -- otherwise-unindexed FK for podcast cascade checks.
 CREATE INDEX IF NOT EXISTS idx_tasks_podcast_stage ON tasks(podcast_id, stage) WHERE podcast_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+-- Queue view's newest-completed page (alembic 0032).
+CREATE INDEX IF NOT EXISTS idx_tasks_completed_at ON tasks(completed_at DESC) WHERE status = 'completed';
 
 -- ===== pending transcription ops =========================================
 CREATE TABLE IF NOT EXISTS pending_transcription_operations (
@@ -728,6 +726,8 @@ CREATE TABLE IF NOT EXISTS quote_share_hits (
 CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type);
 CREATE INDEX IF NOT EXISTS idx_entities_wikidata ON entities(wikidata_qid) WHERE wikidata_qid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_entities_name_trgm ON entities USING gin (canonical_name gin_trgm_ops);
+-- Typeahead's `OR aliases::text ILIKE` leg; without it the OR seq-scans (alembic 0032).
+CREATE INDEX IF NOT EXISTS idx_entities_aliases_trgm ON entities USING gin ((aliases::text) gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_entities_name_lower ON entities(LOWER(canonical_name));
 
 CREATE TABLE IF NOT EXISTS entity_mentions (
@@ -752,6 +752,8 @@ CREATE TABLE IF NOT EXISTS entity_mentions (
     resolved_at timestamptz NULL
 );
 CREATE INDEX IF NOT EXISTS idx_mentions_entity ON entity_mentions(entity_id, episode_id) WHERE entity_id IS NOT NULL;
+-- Entity page count / per-podcast / recent-episode probes, index-only (alembic 0032).
+CREATE INDEX IF NOT EXISTS idx_mentions_resolved_entity ON entity_mentions(entity_id, episode_id) WHERE resolution_status = 'resolved';
 CREATE INDEX IF NOT EXISTS idx_mentions_episode ON entity_mentions(episode_id);
 -- Spec #94: public quotes join a mention to its segment's speaking row (migration 0015).
 CREATE INDEX IF NOT EXISTS idx_mentions_episode_segment ON entity_mentions(episode_id, segment_id);
@@ -861,7 +863,7 @@ CREATE TABLE IF NOT EXISTS chunks (
     text_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED,
     UNIQUE (episode_id, segment_id, embedding_model)
 );
-CREATE INDEX IF NOT EXISTS idx_chunks_episode ON chunks(episode_id);
+-- episode_id lookups ride UNIQUE(episode_id, segment_id, embedding_model) (alembic 0032).
 CREATE INDEX IF NOT EXISTS idx_chunks_embedding_hnsw ON chunks USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS idx_chunks_text_tsv ON chunks USING gin (text_tsv);
 

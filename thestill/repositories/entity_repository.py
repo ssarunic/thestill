@@ -72,15 +72,33 @@ ROLE_BY_SCORE = {3: "host", 2: "guest", 1: "recurring"}
 # naming the entity outranks the entity's own ``speaking`` rows, then earliest
 # first; ``episode_moments`` counts the episode's moments. Shared by both
 # backends — ``{p}`` is the driver's placeholder — so the ranking can't drift
-# between them. Params: entity_id, newest-episodes limit, moments per episode.
+# between them. Params: entity_id, newest-episodes limit, entity_id, moments
+# per episode.
+#
+# ``recent`` picks the newest episodes first (an index probe on
+# ``idx_mentions_resolved_entity`` + the episode rows); only those episodes'
+# mentions are then ranked. Ranking every mention of the entity first made
+# the cost grow with its total mentions — a host or a big name, i.e. the
+# most-viewed pages (125 ms → 12 ms on a 30k-mention entity, same rows).
 RECENT_MENTIONS_BY_EPISODE_SQL = """
-    WITH segments AS (
+    WITH recent AS (
+        SELECT e.id AS episode_id
+        FROM episodes e
+        WHERE e.id IN (
+            SELECT m.episode_id FROM entity_mentions m
+            WHERE m.entity_id = {p} AND m.resolution_status = 'resolved'
+        )
+        ORDER BY e.pub_date IS NULL, e.pub_date DESC, e.id
+        LIMIT {p}
+    ),
+    segments AS (
         SELECT m.*,
                ROW_NUMBER() OVER (
                    PARTITION BY m.episode_id, m.segment_id
                    ORDER BY CASE WHEN m.role = 'speaking' THEN 1 ELSE 0 END, m.id
                ) AS segment_rank
         FROM entity_mentions m
+        JOIN recent r ON r.episode_id = m.episode_id
         WHERE m.entity_id = {p} AND m.resolution_status = 'resolved'
     ),
     moments AS (
@@ -92,14 +110,6 @@ RECENT_MENTIONS_BY_EPISODE_SQL = """
                COUNT(*) OVER (PARTITION BY s.episode_id) AS episode_moments
         FROM segments s
         WHERE s.segment_rank = 1
-    ),
-    recent AS (
-        SELECT mo.episode_id
-        FROM moments mo
-        JOIN episodes e ON e.id = mo.episode_id
-        WHERE mo.episode_rank = 1
-        ORDER BY e.pub_date IS NULL, e.pub_date DESC, mo.episode_id
-        LIMIT {p}
     )
     SELECT mo.*, e.title AS episode_title, e.pub_date AS episode_pub_date,
            e.slug AS episode_slug, e.audio_url AS episode_audio_url,
@@ -107,7 +117,6 @@ RECENT_MENTIONS_BY_EPISODE_SQL = """
            p.id AS podcast_id, p.title AS podcast_title, p.slug AS podcast_slug,
            ent.type AS entity_type, ent.canonical_name AS entity_canonical_name
     FROM moments mo
-    JOIN recent r ON r.episode_id = mo.episode_id
     JOIN episodes e ON e.id = mo.episode_id
     JOIN podcasts p ON p.id = e.podcast_id
     LEFT JOIN entities ent ON ent.id = mo.entity_id
