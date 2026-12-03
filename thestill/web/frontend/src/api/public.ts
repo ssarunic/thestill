@@ -249,6 +249,8 @@ export const publicKeys = {
   entityQuotes: (type: string, slug: string, kind: 'said' | 'about', about: string | null) =>
     ['public', 'entity-quotes', type, slug, kind, about ?? ''] as const,
   whoSaidWhat: () => ['public', 'who-said-what'] as const,
+  /** A Markdown help page, filled (``Help.tsx``; spec #121 server-writes it). */
+  help: (doc: string) => ['public', 'help', doc] as const,
 }
 
 export type PublicQueryName = keyof typeof publicKeys

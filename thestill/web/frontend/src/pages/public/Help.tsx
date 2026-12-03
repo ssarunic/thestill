@@ -11,10 +11,11 @@ import { useQuery } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
+import { publicKeys } from '../../api/public'
 import { fillLegalPlaceholders, type LegalOperator } from '../../utils/legalPlaceholders'
 import NotFound from './NotFound'
 
-export type HelpDoc = 'claude'
+export type HelpDoc = 'claude' | 'how-this-is-made'
 
 async function fetchOk(path: string): Promise<Response> {
   const response = await fetch(path)
@@ -28,7 +29,7 @@ function connectorAddress(): string {
 
 export default function Help({ doc }: { doc: HelpDoc }) {
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['public', 'help', doc],
+    queryKey: publicKeys.help(doc),
     queryFn: async () => {
       const [markdown, operator] = await Promise.all([
         fetchOk(`/help/${doc}.md`).then((r) => r.text()),

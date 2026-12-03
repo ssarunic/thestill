@@ -33,6 +33,7 @@ from thestill.web.middleware import rate_limit
 from .test_public_api import _fresh_buckets, _seed, app_config  # noqa: F401 (fixtures)
 
 FRONTEND_INDEX = Path(__file__).resolve().parents[3] / "thestill" / "web" / "frontend" / "index.html"
+FRONTEND_PUBLIC = FRONTEND_INDEX.parent / "public"
 
 
 @pytest.fixture
@@ -41,6 +42,9 @@ def static_dir(tmp_path: Path, monkeypatch) -> Path:
     (build / "assets").mkdir(parents=True)
     shutil.copy(FRONTEND_INDEX, build / "index.html")
     (build / "favicon.svg").write_text("<svg/>", encoding="utf-8")
+    # Vite copies public/ into the build: the help pages and operator.json.
+    for folder in ("help", "legal"):
+        shutil.copytree(FRONTEND_PUBLIC / folder, build / folder)
     monkeypatch.setenv("THESTILL_STATIC_DIR", str(build))
     return build
 
@@ -81,6 +85,18 @@ def test_claude_guide_is_indexable_and_in_the_sitemap(site, app_state):
     assert "noindex" not in head
     assert '<link rel="canonical" href="https://thestill.test/claude" />' in head
     assert "<loc>https://thestill.test/claude</loc>" in site.get("/sitemap.xml").text
+
+
+def test_how_this_is_made_is_indexable_and_in_the_sitemap(site, app_state):
+    """Spec #121 — sources, checks, who is responsible, corrections."""
+    response = site.get("/how-this-is-made")
+    assert response.status_code == 200
+    head = _head(response.text)
+    assert _title(response.text) == "How this is made · Thestill"
+    assert "noindex" not in head
+    assert '<link rel="canonical" href="https://thestill.test/how-this-is-made" />' in head
+    assert "<loc>https://thestill.test/how-this-is-made</loc>" in site.get("/sitemap.xml").text
+    assert "Allow: /how-this-is-made" in site.get("/robots.txt").text
 
 
 def test_head_request_is_allowed(site):

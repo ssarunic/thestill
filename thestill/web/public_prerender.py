@@ -70,12 +70,33 @@ BOOTSTRAP_ID = "thestill-bootstrap"
 BOOTSTRAP_VERSION = 1
 
 #: Page kinds that get server-written content.
-PRERENDER_KINDS = frozenset({"episode", "podcast", "entity", "landing", "top"})
+PRERENDER_KINDS = frozenset({"episode", "podcast", "entity", "landing", "top", "doc"})
 
 _DESCRIPTION_WORDS = 80
 _MORE_FROM = 3
 _WITH_PEOPLE = 4
 _GROUP_VISIBLE = 8
+
+# Spec #121 — the positioning. ``Landing.tsx`` and ``PublicLayout.tsx`` say
+# the same words.
+LANDING_TITLE = "Know what the podcast world said this week."
+_LANDING_STANDFIRST = (
+    "Thestill listens to the AI, tech and business shows you follow and turns them into one morning briefing, "
+    "with every quote attributed and timed."
+)
+FOOTER_LINE = "Who said what, this week."
+FOOTER_NOTE = "Found a mistake in a quote? Report it from the quote."
+_OUTCOMES = (
+    (
+        "Your morning briefing",
+        "One page across every show you follow, each morning: what was said, and who said it.",
+    ),
+    ("Your inbox", "Every new episode of the shows you follow, summarised the morning it drops."),
+    (
+        "Your knowledge base",
+        "Search every mention of anything across every show you follow, and ask Claude about it.",
+    ),
+)
 
 #: Fixed UI text the fallback may add next to payload strings.
 UI_STRINGS = frozenset(
@@ -84,12 +105,13 @@ UI_STRINGS = frozenset(
         "thestill",
         "Top podcasts",
         "Sign in",
-        "Read your podcasts.",
+        FOOTER_LINE,
         "Open source on GitHub",
         "Terms",
         "Privacy",
+        "How this is made",
         "·",
-        "Summaries and quotes are produced by a language model and speech recognition; they can be wrong.",
+        FOOTER_NOTE,
         # Episode page.
         "With",
         "and",
@@ -162,7 +184,7 @@ UI_STRINGS = frozenset(
         "ep",
         "more from this episode",
         # Landing and top pages.
-        "Read your podcasts.",
+        LANDING_TITLE,
         "Latest summary",
         "Read the whole summary →",
         "Who said what this week:",
@@ -173,14 +195,8 @@ UI_STRINGS = frozenset(
         "show.",
         "shows.",
         "What you get when you sign in",
-        "Your inbox",
-        "Every new episode of the shows you follow, summarised the morning it drops.",
-        "Your briefing",
-        "One page across all your shows each morning, narrated if you like.",
-        "Your knowledge base",
-        "Search every mention of anything across every show you follow, and ask Claude about it.",
-        "thestill turns every episode you follow into a summary you can read in three minutes, with every quote "
-        "attributed and timed, and a morning briefing across all of them.",
+        *(s for pair in _OUTCOMES for s in pair),
+        _LANDING_STANDFIRST,
         "Recently summarised",
         "Updated daily",
         "Shows with summaries open on thestill.",
@@ -311,10 +327,11 @@ def episode_path(podcast_slug: str, episode_slug: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _markdown() -> MarkdownIt:
+def _markdown(allow_mailto: bool = False) -> MarkdownIt:
     """CommonMark with GFM tables and strikethrough (as ``remark-gfm`` in
     ``SummaryViewer``) and raw HTML off: summaries are unsanitised LLM
-    output (spec #96, FM-7)."""
+    output (spec #96, FM-7). ``allow_mailto`` is for the site's own help
+    files, which link a contact address; model output never gets it."""
     md = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
     # Parse every link; the renderer decides what stays a link (a dropped
     # one keeps its text, as react-markdown does for an unsafe URL).
@@ -322,7 +339,8 @@ def _markdown() -> MarkdownIt:
 
     def link_open(renderer, tokens, idx, options, env):
         token = tokens[idx]
-        href = _safe_href(token.attrGet("href"))
+        raw = (token.attrGet("href") or "").strip()
+        href = raw if allow_mailto and raw.lower().startswith("mailto:") else _safe_href(raw)
         env.setdefault("_links", []).append(href is not None)
         if href is None:
             return ""
@@ -344,10 +362,16 @@ def _markdown() -> MarkdownIt:
 
 
 _MD = _markdown()
+_DOC_MD = _markdown(allow_mailto=True)
 
 
 def render_markdown(source: str) -> str:
     return _MD.render(source or "", {})
+
+
+def render_doc_markdown(source: str) -> str:
+    """A help page from the build (trusted text): ``mailto:`` links stay."""
+    return _DOC_MD.render(source or "", {})
 
 
 # ---------------------------------------------------------------------------
@@ -406,7 +430,7 @@ def _chrome(page_path: str, main: str) -> str:
                 el(
                     "div",
                     el("a", text("thestill"), href="/", class_="ts-wordmark"),
-                    el("span", text("Read your podcasts."), class_="ts-footer-line"),
+                    el("span", text(FOOTER_LINE), class_="ts-footer-line"),
                     class_="ts-footer-brand",
                 ),
                 class_="ts-footer-top",
@@ -425,12 +449,11 @@ def _chrome(page_path: str, main: str) -> str:
                 " ",
                 text("·"),
                 " ",
-                el(
-                    "span",
-                    text(
-                        "Summaries and quotes are produced by a language model and speech recognition; they can be wrong."
-                    ),
-                ),
+                el("a", text("How this is made"), href="/how-this-is-made"),
+                " ",
+                text("·"),
+                " ",
+                el("span", text(FOOTER_NOTE)),
                 class_="ts-footer-legal",
             ),
             class_="ts-footer-inner",
@@ -1079,26 +1102,12 @@ def entity_fallback(state: "AppState", entity_type: str, slug: str, header_only:
     return Fallback(_chrome(page_path, el("article", *parts, class_="ts-container")), queries)
 
 
-_OUTCOMES = (
-    ("Your inbox", "Every new episode of the shows you follow, summarised the morning it drops."),
-    ("Your briefing", "One page across all your shows each morning, narrated if you like."),
-    (
-        "Your knowledge base",
-        "Search every mention of anything across every show you follow, and ask Claude about it.",
-    ),
-)
-_LANDING_STANDFIRST = (
-    "thestill turns every episode you follow into a summary you can read in three minutes, with every quote "
-    "attributed and timed, and a morning briefing across all of them."
-)
-
-
 def landing_fallback(state: "AppState", header_only: bool) -> Fallback:
     from .routes import api_public as api
 
     hero = el(
         "section",
-        el("h1", text("Read your podcasts."), class_="ts-page-title"),
+        el("h1", text(LANDING_TITLE), class_="ts-page-title"),
         el("p", text(_LANDING_STANDFIRST), class_="ts-standfirst"),
         class_="ts-hero",
     )
@@ -1107,31 +1116,6 @@ def landing_fallback(state: "AppState", header_only: bool) -> Fallback:
         return Fallback(_chrome("/", el("article", hero, class_="ts-container")), queries)
 
     main: List[str] = []
-    latest = api.public_recent_summaries_payload(state, 1)
-    queries.append(query("recent", [1], latest))
-    if latest["episodes"] and latest["episodes"][0].get("podcast"):
-        episode = latest["episodes"][0]
-        show = episode["podcast"]
-        href = episode_path(show["slug"], episode["slug"])
-        summary = _try(lambda: api.public_episode_summary_payload(state, show["slug"], episode["slug"]))
-        if summary is not None:
-            queries.append(query("summary", [show["slug"], episode["slug"]], summary))
-            lead = el("div", render_markdown(summary["content"]), class_="ts-summary")
-        else:
-            lead = el("p", text(episode["summary_preview"]), class_="ts-standfirst")
-        main.append(
-            el(
-                "section",
-                el("h2", text("Latest summary"), class_="ts-h2"),
-                el("p", _date(episode["pub_date"]), class_="ts-meta"),
-                el("p", el("a", text(show["title"]), href=f"/podcasts/{show['slug']}"), class_="ts-link"),
-                el("h3", el("a", text(episode["title"]), href=href), class_="ts-eprow-title"),
-                lead,
-                el("p", el("a", text("Read the whole summary →"), href=href, class_="ts-link")),
-                class_="ts-section",
-            )
-        )
-
     trending = api.public_who_said_what_payload(state)
     queries.append(query("whoSaidWhat", [], trending))
     if trending["entity"] and trending["quotes"]:
@@ -1168,6 +1152,31 @@ def landing_fallback(state: "AppState", header_only: bool) -> Fallback:
 
     outcomes = [el("div", el("dt", text(title)), el("dd", text(body))) for title, body in _OUTCOMES]
     main.append(_section("What you get when you sign in", el("dl", *outcomes), class_="ts-section"))
+
+    latest = api.public_recent_summaries_payload(state, 1)
+    queries.append(query("recent", [1], latest))
+    if latest["episodes"] and latest["episodes"][0].get("podcast"):
+        episode = latest["episodes"][0]
+        show = episode["podcast"]
+        href = episode_path(show["slug"], episode["slug"])
+        summary = _try(lambda: api.public_episode_summary_payload(state, show["slug"], episode["slug"]))
+        if summary is not None:
+            queries.append(query("summary", [show["slug"], episode["slug"]], summary))
+            lead = el("div", render_markdown(summary["content"]), class_="ts-summary")
+        else:
+            lead = el("p", text(episode["summary_preview"]), class_="ts-standfirst")
+        main.append(
+            el(
+                "section",
+                el("h2", text("Latest summary"), class_="ts-h2"),
+                el("p", _date(episode["pub_date"]), class_="ts-meta"),
+                el("p", el("a", text(show["title"]), href=f"/podcasts/{show['slug']}"), class_="ts-link"),
+                el("h3", el("a", text(episode["title"]), href=href), class_="ts-eprow-title"),
+                lead,
+                el("p", el("a", text("Read the whole summary →"), href=href, class_="ts-link")),
+                class_="ts-section",
+            )
+        )
 
     fresh = api.public_recent_summaries_payload(state, 6)
     queries.append(query("recent", [6], fresh))
@@ -1225,6 +1234,18 @@ def top_fallback(state: "AppState", header_only: bool, country: Optional[str]) -
     )
 
 
+def doc_fallback(state: "AppState", doc: str) -> Optional[Fallback]:
+    """A Markdown help page (``/claude``, ``/how-this-is-made``): the same
+    filled file ``Help.tsx`` renders, and its text as the data block."""
+    from .public_docs import load_doc
+
+    markdown = load_doc(doc, state.config.public_base_url or "")
+    if markdown is None:
+        return None
+    article = el("article", render_doc_markdown(markdown), class_="ts-legal ts-summary")
+    return Fallback(_chrome(f"/{doc}", el("div", article, class_="ts-container")), [query("help", [doc], markdown)])
+
+
 def build_fallback(
     state: "AppState", path: str, header_only: bool, request: Optional["Request"] = None
 ) -> Optional[Fallback]:
@@ -1236,6 +1257,8 @@ def build_fallback(
     parts = path.strip("/").split("/")
     if kind == "landing":
         return landing_fallback(state, header_only)
+    if kind == "doc":
+        return doc_fallback(state, parts[0])
     if kind == "top":
         from .routes.api_public import shell_visitor_country
 

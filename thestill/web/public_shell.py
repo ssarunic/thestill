@@ -73,10 +73,10 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 SITE_NAME = "Thestill"
-DEFAULT_TITLE = "Thestill — read your podcasts"
+DEFAULT_TITLE = "Thestill — know what the podcast world said this week"
 DEFAULT_DESCRIPTION = (
-    "Podcast episodes you can read in three minutes: the gist, the key takeaways and the best quotes, "
-    "each attributed and timed to the moment it was said."
+    "One morning briefing across the AI, tech and business shows you follow, and who said what this week, "
+    "with every quote attributed and timed."
 )
 # ``index.html`` marks the per-page head with these comments and says
 # nothing else there: every comment in the template ships in every page.
@@ -88,17 +88,28 @@ _LOOKUP_CACHE_MAX = 4096
 _DESCRIPTION_MAX = 160
 
 # Paths a crawler may index. Everything else gets ``noindex``.
-_PUBLIC_STATIC_PATHS = {"": "landing", "top": "top", "terms": "terms", "privacy": "privacy", "claude": "claude"}
+_PUBLIC_STATIC_PATHS = {
+    "": "landing",
+    "top": "top",
+    "terms": "terms",
+    "privacy": "privacy",
+    "claude": "claude",
+    "how-this-is-made": "how",
+}
+# Markdown help pages, server-written for crawlers (spec #121 A2).
+_DOC_PATHS = frozenset({"claude", "how-this-is-made"})
 
 
 def shell_kind(path: str) -> Optional[str]:
-    """``landing``, ``top``, ``podcast``, ``episode`` or ``entity`` for a
-    public content path; ``None`` for everything else."""
+    """``landing``, ``top``, ``doc``, ``podcast``, ``episode`` or ``entity``
+    for a public content path; ``None`` for everything else."""
     parts = path.strip("/").split("/")
     if parts == [""]:
         return "landing"
     if parts == ["top"]:
         return "top"
+    if len(parts) == 1 and parts[0] in _DOC_PATHS:
+        return "doc"
     if parts[0] == "podcasts" and len(parts) == 2:
         return "podcast"
     if parts[0] == "podcasts" and len(parts) == 4 and parts[2] == "episodes":
@@ -388,6 +399,17 @@ class ShellRenderer:
                 canonical_path="/claude",
                 index=True,
             )
+        if kind == "how":
+            # Spec #121 — sources, checks, who is responsible, corrections.
+            return HeadTags(
+                title=f"How this is made · {SITE_NAME}",
+                description=(
+                    "Where Thestill's summaries and quotes come from, how every public quote is checked against "
+                    "the transcript and its speaker, who is responsible, and how to report a mistake."
+                ),
+                canonical_path="/how-this-is-made",
+                index=True,
+            )
         name = "Terms of Service" if kind == "terms" else "Privacy Policy"
         description = (
             "The terms for using Thestill: your account, what you may do with summaries and quotes, "
@@ -615,6 +637,8 @@ ENTITY_HEAVY_CRAWLERS = (
 _ROBOTS_RULES = (
     "Allow: /$",
     "Allow: /top",
+    "Allow: /claude",
+    "Allow: /how-this-is-made",
     "Allow: /podcasts/",
     "Allow: /entities/",
     "Allow: /api/auth/status",
@@ -675,7 +699,12 @@ class SitemapBuilder:
 
     def _collect(self) -> List[Tuple[str, Optional[str]]]:
         repo = self._state.repository
-        urls: List[Tuple[str, Optional[str]]] = [("/", None), ("/top", None), ("/claude", None)]
+        urls: List[Tuple[str, Optional[str]]] = [
+            ("/", None),
+            ("/top", None),
+            ("/claude", None),
+            ("/how-this-is-made", None),
+        ]
         podcasts: Dict[str, Optional[str]] = {}
         podcast_ids: Set[str] = set()
         guest_ids: Set[str] = set()
@@ -699,7 +728,7 @@ class SitemapBuilder:
             offset += len(rows)
             if not rows or offset >= total:
                 break
-        urls[2:2] = [(f"/podcasts/{slug}", lastmod) for slug, lastmod in sorted(podcasts.items())]
+        urls[4:4] = [(f"/podcasts/{slug}", lastmod) for slug, lastmod in sorted(podcasts.items())]
         role_ids = set(guest_ids)
         for podcast_id in sorted(podcast_ids):
             anchors = self._state.entity_repository.get_podcast_anchors(podcast_id)
