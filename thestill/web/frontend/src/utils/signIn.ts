@@ -5,9 +5,10 @@
 import { safeNextPath } from './safeNext'
 
 // Spec #120: ``play`` is a quote's "Play from" on a public episode page.
-export type SignInIntent = 'follow' | 'transcript' | 'summary' | 'play'
+// Spec #121: ``report`` is a quote's "Report".
+export type SignInIntent = 'follow' | 'transcript' | 'summary' | 'play' | 'report'
 
-const INTENTS: readonly SignInIntent[] = ['follow', 'transcript', 'summary', 'play']
+const INTENTS: readonly SignInIntent[] = ['follow', 'transcript', 'summary', 'play', 'report']
 const PENDING_FOLLOW_KEY = 'thestill.pendingFollow'
 const PENDING_FOLLOW_MAX_AGE_MS = 15 * 60_000
 

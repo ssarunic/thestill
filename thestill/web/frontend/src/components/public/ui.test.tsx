@@ -100,3 +100,20 @@ describe('QuoteCard share (spec #114)', () => {
     )
   })
 })
+
+describe('QuoteCard Report (spec #121 A3)', () => {
+  it('sends a signed-out reader through sign-in to the report page', () => {
+    render(
+      <MemoryRouter initialEntries={['/entities/person/scott-galloway']}>
+        <QuoteCard quote={quote} />
+      </MemoryRouter>,
+    )
+    const link = screen.getByRole('link', { name: /Report a mistake in this quote by Scott Galloway/ })
+    expect(link).toHaveAttribute('rel', 'nofollow')
+    const href = link.getAttribute('href')!
+    expect(href.startsWith('/login#')).toBe(true)
+    const { next, intent } = parseSignInFragment(href.split('#')[1])
+    expect(intent).toBe('report')
+    expect(next).toMatch(/^\/report\?p=prof-g&e=portfolio&t=238&s=person&/)
+  })
+})

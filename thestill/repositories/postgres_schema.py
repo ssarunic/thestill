@@ -742,6 +742,31 @@ CREATE TABLE IF NOT EXISTS editions (
     UNIQUE (series, edition_date)
 );
 CREATE INDEX IF NOT EXISTS idx_editions_topic ON editions(topic_entity_id);
+-- Spec #121 A3 / #86: reports on public quotes (alembic 0034).
+CREATE TABLE IF NOT EXISTS reports (
+    id text PRIMARY KEY,
+    user_id uuid NULL REFERENCES users(id) ON DELETE SET NULL,
+    episode_id uuid NULL REFERENCES episodes(id) ON DELETE CASCADE,
+    target_kind text NOT NULL,
+    category text NOT NULL,
+    anchor_json text NOT NULL,
+    context_json text NOT NULL,
+    proposed_json text NULL,
+    comment text NULL,
+    fingerprint text NULL,
+    status text NOT NULL DEFAULT 'open',
+    fix_json text NULL,
+    case_id text NULL,
+    duplicate_of text NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    resolved_at timestamptz NULL,
+    resolved_by text NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_reports_fingerprint ON reports(fingerprint);
+-- One open report per reader and fingerprint, so two overlapping sends store one.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_open_once ON reports(user_id, fingerprint) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type);
 CREATE INDEX IF NOT EXISTS idx_entities_wikidata ON entities(wikidata_qid) WHERE wikidata_qid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_entities_name_trgm ON entities USING gin (canonical_name gin_trgm_ops);

@@ -1919,6 +1919,33 @@ class SqlitePodcastRepository(PodcastRepository, EpisodeRepository):
                 UNIQUE (series, edition_date)
             );
             CREATE INDEX IF NOT EXISTS idx_editions_topic ON editions(topic_entity_id);
+
+            -- Spec #121 A3 / #86: reports on public quotes (alembic 0034 on
+            -- Postgres).
+            CREATE TABLE IF NOT EXISTS reports (
+                id            TEXT PRIMARY KEY NOT NULL,
+                user_id       TEXT NULL REFERENCES users(id) ON DELETE SET NULL,
+                episode_id    TEXT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+                target_kind   TEXT NOT NULL,
+                category      TEXT NOT NULL,
+                anchor_json   TEXT NOT NULL,
+                context_json  TEXT NOT NULL,
+                proposed_json TEXT NULL,
+                comment       TEXT NULL,
+                fingerprint   TEXT NULL,
+                status        TEXT NOT NULL DEFAULT 'open',
+                fix_json      TEXT NULL,
+                case_id       TEXT NULL,
+                duplicate_of  TEXT NULL,
+                created_at    TIMESTAMP NOT NULL
+                              DEFAULT (strftime('%Y-%m-%dT%H:%M:%f+00:00','now')),
+                resolved_at   TIMESTAMP NULL,
+                resolved_by   TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at);
+            CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_reports_fingerprint ON reports(fingerprint);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_open_once ON reports(user_id, fingerprint) WHERE status = 'open';
             """
         )
 

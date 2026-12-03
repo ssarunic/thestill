@@ -70,6 +70,7 @@ from ..services.narration_prompts import load_anchor_prompt
 from ..services.platform_link_service import PlatformLinkService
 from ..services.quote_share_service import QuoteShareService
 from ..services.refresh_on_open import RefreshOnOpenService
+from ..services.report_service import ReportService
 from ..services.sync_track_service import SyncTrackService
 from ..services.transcript_edit_service import TranscriptEditService
 from ..utils.config import (
@@ -130,6 +131,7 @@ from .routes import (
     api_oauth,
     api_podcasts,
     api_public,
+    api_reports,
     api_search,
     api_status,
     api_top_podcasts,
@@ -440,9 +442,9 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
     )
 
     quote_share_service = QuoteShareService(repos.quote_share, config, settings=abuse.settings, audit=abuse.audit)
-    # Spec #121 — editions check their quotes against the same public rule
+    # Spec #121 — editions and reports check episodes against the same public rule
     # as the pages (its own instance: AppState does not exist yet).
-    edition_visibility = PublicVisibility(repository, entity_repository)
+    content_visibility = PublicVisibility(repository, entity_repository)
 
     app_state = AppState(
         config=config,
@@ -505,10 +507,20 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
             podcast_service=podcast_service,
             repository=repository,
             entity_repository=entity_repository,
-            episode_is_public=lambda podcast, episode: edition_visibility.episode_is_public(str(podcast.id), episode),
+            episode_is_public=lambda podcast, episode: content_visibility.episode_is_public(str(podcast.id), episode),
             quote_share_service=quote_share_service,
             audit=abuse.audit,
             indexnow=IndexNow(config),
+        ),
+        report_service=ReportService(
+            repos.report,
+            repository=repository,
+            episode_is_public=lambda podcast, episode: content_visibility.episode_is_public(str(podcast.id), episode),
+            quote_share_service=quote_share_service,
+            per_day=config.reports_per_day,
+            audit=abuse.audit,
+            alerts=abuse.alerts,
+            public_base_url=config.public_base_url or "",
         ),
         abuse=abuse,
         # Spec #110 — the transcript editor: op log for every reader, the
@@ -930,6 +942,8 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
     app.include_router(
         api_oauth.grants_router, prefix="/api/me/oauth-grants", tags=["mcp"], dependencies=require_session
     )
+    # Spec #121 A3 — Report a mistake on a public quote.
+    app.include_router(api_reports.router, prefix="/api/reports", tags=["reports"], dependencies=require_session)
     # Spec #90 — per-user listening progress.
     app.include_router(
         api_me_listening.router, prefix="/api/me/listening", tags=["listening"], dependencies=require_session

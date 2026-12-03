@@ -984,3 +984,32 @@ export async function getOAuthGrants(): Promise<OAuthGrantsResponse> {
 export async function disconnectOAuthGrant(grantId: string): Promise<void> {
   return sendApi<void>('DELETE', `/me/oauth-grants/${encodeURIComponent(grantId)}`)
 }
+
+// Spec #121 A3 — Report a mistake on a public quote (signed in).
+export interface QuoteReportBody {
+  category: string
+  podcast_slug: string
+  episode_slug: string
+  start_seconds: number
+  text: string
+  surface: string
+  speaker_name?: string | null
+  share_id?: string | null
+  comment?: string | null
+}
+
+export async function reportQuote(body: QuoteReportBody): Promise<{ id: string; duplicate: boolean }> {
+  const response = await fetch(`${API_BASE}/reports`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    redirectIfAccountDisabled(payload)
+    const error = (payload as { error?: unknown } | null)?.error
+    throw new Error(typeof error === 'string' ? error : apiErrorMessage(payload, response.status))
+  }
+  return payload as { id: string; duplicate: boolean }
+}

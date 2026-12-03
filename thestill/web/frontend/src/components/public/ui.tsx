@@ -2,7 +2,7 @@
 // A typed port of the design system's bundle (same class names, styles in
 // src/styles/public.css). Everything here renders under .public-theme.
 import { useState, type ReactNode } from 'react'
-import { Link, type To } from 'react-router-dom'
+import { Link, useLocation, type To } from 'react-router-dom'
 import {
   entityPath,
   episodePath,
@@ -13,7 +13,9 @@ import {
   type PublicSpeakerRole,
   type PublicQuote,
 } from '../../api/public'
-import type { SignInIntent } from '../../utils/signIn'
+import { useOptionalAuth } from '../../contexts/AuthContext'
+import { reportPath, reportSurface } from '../../utils/reportQuote'
+import { signInPath, type SignInIntent } from '../../utils/signIn'
 import { playFromPath, quoteShareUrl, quoteUrl, reportQuoteShared, useSignIn } from './helpers'
 
 function cx(...parts: (string | false | null | undefined)[]) {
@@ -179,6 +181,11 @@ export function QuoteCard({
 }) {
   const [copied, setCopied] = useState(false)
   const href = quoteUrl(quote)
+  // Spec #121 A3: every quote can be reported; signed-out readers sign in first.
+  const auth = useOptionalAuth()
+  const { pathname } = useLocation()
+  const report = reportPath(quote, reportSurface(pathname))
+  const signedIn = !!auth && (!auth.isMultiUser || auth.isAuthenticated)
   const copy = async () => {
     // Spec #114: the short link, which previews as the quote's card.
     const absolute = `${window.location.origin}${quoteShareUrl(quote)}`
@@ -270,7 +277,17 @@ export function QuoteCard({
           {copied ? <CheckIcon /> : quote.share_id ? <ShareGlyph /> : <LinkIcon />}
         </button>
       </div>
-      <figcaption className="ts-quote-meta">{meta}</figcaption>
+      <figcaption className="ts-quote-meta">
+        {meta}
+        <Link
+          to={signedIn ? report : signInPath(report, 'report')}
+          rel="nofollow"
+          className="ts-quote-report"
+          aria-label={`Report a mistake in this quote by ${quote.speaker.name}`}
+        >
+          Report
+        </Link>
+      </figcaption>
     </figure>
   )
 }

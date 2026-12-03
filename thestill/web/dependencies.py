@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from ..services.platform_link_service import PlatformLinkService
     from ..services.quote_share_service import QuoteShareService
     from ..services.refresh_on_open import RefreshOnOpenService
+    from ..services.report_service import ReportService
     from ..services.sync_track_service import SyncTrackService
     from ..services.transcript_edit_service import TranscriptEditService
     from ..utils.config import Config
@@ -221,6 +222,8 @@ class AppState:
     # Spec #121 — the weekly Who said what editions. ``None`` only in
     # hand-built test fixtures; the pages then have no editions.
     edition_service: "Optional[EditionService]" = None
+    # Spec #121 A3 — Report a mistake. ``None`` only in hand-built fixtures.
+    report_service: "Optional[ReportService]" = None
     # Spec #95 Layer B — usage events (PostHog, or NullSink when off).
     # ``None`` only in hand-built test fixtures; emitters treat it as off.
     analytics_sink: "Optional[AnalyticsSink]" = None

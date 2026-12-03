@@ -49,7 +49,7 @@ export default function PublicApp() {
         ))}
         {/* Signed-in areas: ask for sign-in, then come back. /oauth/consent
             (spec #109) keeps its #request= fragment through the round trip. */}
-        {['/inbox', '/briefings/*', '/search', '/settings', '/episodes', '/status', '/queue', '/failed', '/analytics', '/podcasts', '/oauth/consent'].map((path) => (
+        {['/inbox', '/briefings/*', '/search', '/settings', '/episodes', '/status', '/queue', '/failed', '/analytics', '/podcasts', '/oauth/consent', '/report'].map((path) => (
           <Route key={path} path={path} element={<SignInRedirect />} />
         ))}
         <Route

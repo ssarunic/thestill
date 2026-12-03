@@ -119,6 +119,8 @@ UI_STRINGS = frozenset(
         "Who said what",
         "·",
         FOOTER_NOTE,
+        # Report a mistake (spec #121 A3).
+        "Report",
         # Editions (spec #121).
         EDITIONS_STANDFIRST,
         EDITION_LINK,
@@ -329,6 +331,43 @@ def sign_in_path(next_path: str, intent: Optional[str] = None) -> str:
     return f"/login#{urlencode(params)}"
 
 
+def _cut(words: str, limit: int) -> str:
+    value = " ".join(str(words or "").split())
+    if len(value) <= limit:
+        return value
+    return re.sub(r"\s+\S*$", "", value[: limit - 1]) + "\u2026"
+
+
+def report_path(quote: Dict[str, Any], surface: str) -> str:
+    """``/report?…`` as ``reportPath`` in ``utils/reportQuote.ts`` builds it
+    (spec #121 A3): the quote in short parameters, the words cut to fit the
+    sign-in return path."""
+    params = {
+        "p": quote["podcast"]["slug"],
+        "e": quote["episode"]["slug"],
+        "t": str(max(0, int(quote["start_seconds"]))),
+        "s": surface,
+    }
+    if quote.get("share_id"):
+        params["q"] = quote["share_id"]
+    params["n"] = _cut((quote.get("speaker") or {}).get("name") or "", 80)
+    # Under the sign-in return path's 512 once encoded (REPORT_PATH_MAX):
+    # shrink the words, then drop the display-only name, as the TS does.
+    for with_name in (True, False):
+        if not with_name:
+            params.pop("n", None)
+        limit = 160
+        while True:
+            params["w"] = _cut(quote["text"], limit)
+            path = f"/report?{urlencode(params)}"
+            if len(path) <= 480 or (limit <= 12 and not with_name):
+                return path
+            if limit <= 12:
+                break
+            limit = int(limit * 0.8)
+    return path
+
+
 def entity_path(ref: Dict[str, Any]) -> str:
     return f"/entities/{ref['type']}/{ref['slug']}"
 
@@ -516,6 +555,7 @@ def _quote(
     show_date: bool = False,
     featured: bool = False,
     play: bool = False,
+    surface: str = "episode",
 ) -> str:
     """One quote as ``QuoteCard`` shows it: the text, then speaker, show and
     date as the page's variant does, and an ``#t=`` link (never ``?t=``).
@@ -545,10 +585,17 @@ def _quote(
     else:
         meta.append(text("at") + " " + el("a", text(_timestamp(quote["start_seconds"])), href=href))
     body = text(quote["text"]) if featured else text(f"\u201c{quote['text']}\u201d")
+    report = el(
+        "a",
+        text("Report"),
+        href=sign_in_path(report_path(quote, surface), "report"),
+        rel="nofollow",
+        class_="ts-quote-report",
+    )
     return el(
         "figure",
         el("blockquote", body, class_="ts-quote-text"),
-        el("figcaption", *_separated(meta), class_="ts-quote-meta"),
+        el("figcaption", *_separated(meta), report, class_="ts-quote-meta"),
         class_=f"ts-quote ts-quote-{'featured' if featured else 'stream'}",
     )
 
@@ -844,7 +891,7 @@ def podcast_fallback(state: "AppState", podcast_slug: str, header_only: bool) ->
     return Fallback(_chrome(page_path, el("article", hero, body, class_="ts-container")), queries)
 
 
-def _quote_stream(quotes: List[Dict[str, Any]], show_speaker: bool) -> str:
+def _quote_stream(quotes: List[Dict[str, Any]], show_speaker: bool, surface: str = "entity") -> str:
     """``QuoteStream``: quotes grouped by episode, two per group shown (the
     rest sit behind "+N more from this episode")."""
     groups: List[List[Dict[str, Any]]] = []
@@ -868,7 +915,7 @@ def _quote_stream(quotes: List[Dict[str, Any]], show_speaker: bool) -> str:
             href=episode_path(first["podcast"]["slug"], first["episode"]["slug"]),
             class_="ts-ep-head",
         )
-        cards = [_quote(q, show_speaker=show_speaker) for q in group[:_PER_EPISODE_GROUP]]
+        cards = [_quote(q, show_speaker=show_speaker, surface=surface) for q in group[:_PER_EPISODE_GROUP]]
         more = ""
         if len(group) > _PER_EPISODE_GROUP:
             more = el(
@@ -931,7 +978,14 @@ def entity_fallback(state: "AppState", entity_type: str, slug: str, header_only:
         parts.append(
             el(
                 "div",
-                _quote(featured, show_speaker=not is_person, show_show=True, show_date=True, featured=True),
+                _quote(
+                    featured,
+                    show_speaker=not is_person,
+                    show_show=True,
+                    show_date=True,
+                    featured=True,
+                    surface="person" if is_person else "entity",
+                ),
                 class_="ts-featured",
             )
         )
@@ -968,7 +1022,11 @@ def entity_fallback(state: "AppState", entity_type: str, slug: str, header_only:
         if said is not None:
             queries.append(query("entityQuotes", [entity_type, slug, "said", None], said, page_param=1))
             main.append(
-                _section("What they said", _quote_stream(said["quotes"], show_speaker=False), class_="ts-section")
+                _section(
+                    "What they said",
+                    _quote_stream(said["quotes"], show_speaker=False, surface="person"),
+                    class_="ts-section",
+                )
             )
     roles = payload["roles"]
     if is_person and (roles["hosts"] or roles["recurring"] or roles["guest_episodes"]):
@@ -1026,7 +1084,7 @@ def entity_fallback(state: "AppState", entity_type: str, slug: str, header_only:
                 el(
                     "section",
                     el("h2", heading, class_="ts-h2"),
-                    _quote_stream(about["quotes"], show_speaker=True),
+                    _quote_stream(about["quotes"], show_speaker=True, surface="person" if is_person else "entity"),
                     class_="ts-section",
                 )
             )
@@ -1171,7 +1229,7 @@ def landing_fallback(state: "AppState", header_only: bool) -> Fallback:
                 ),
                 el(
                     "div",
-                    *(_quote(q, show_show=True, show_date=True) for q in trending["quotes"]),
+                    *(_quote(q, show_show=True, show_date=True, surface="landing") for q in trending["quotes"]),
                     class_="ts-quote-list",
                 ),
                 class_="ts-section",
@@ -1307,7 +1365,7 @@ def edition_fallback(state: "AppState", series: str, day: str) -> Fallback:
         if block["kind"] == "markdown":
             body.append(el("div", render_markdown(block["text"]), class_="ts-summary"))
         else:
-            body.append(_quote(block["quote"], show_show=True, play=True))
+            body.append(_quote(block["quote"], show_show=True, play=True, surface="edition"))
     hero = el(
         "section",
         el("p", text("Edition of") + " " + _date(payload["date"]), class_="ts-eyebrow"),

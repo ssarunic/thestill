@@ -890,3 +890,50 @@ def test_publish_and_withdraw_show_at_once_in_head_and_sitemap(site, app_state):
     api_public._edition_cache.clear()  # the payload's own minute, as on the server
     assert site.get("/who-said-what/ai/2026-12-04").status_code == 410
     assert "who-said-what/ai/2026-12-04" not in site.get("/sitemap.xml").text
+
+
+def test_every_quote_has_a_report_link_through_sign_in(site, app_state):
+    """Spec #121 A3 — the server writes the same Report link QuoteCard does."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from .test_public_api import GALLOWAY_LINE
+
+    _seed_people(app_state)
+    _seed_summary_quotes(app_state, BEST_QUOTES)
+    page = _parse(site.get(EPISODE, headers={"User-Agent": BING}).text)
+    reports = [h for h in page.hrefs if h.startswith("/login#") and "intent=report" in h]
+    assert reports
+    fragment = parse_qs(reports[0].split("#", 1)[1])
+    target = urlsplit(fragment["next"][0])
+    params = {k: v[0] for k, v in parse_qs(target.query).items()}
+    assert target.path == "/report"
+    assert (params["p"], params["e"], params["s"]) == ("public-show", "summarised", "episode")
+    assert (
+        params["w"] == GALLOWAY_LINE[:159].rsplit(" ", 1)[0] + "\u2026" if len(GALLOWAY_LINE) > 160 else GALLOWAY_LINE
+    )
+    assert len(fragment["next"][0]) <= 480
+
+
+def test_report_path_fits_a_non_latin_quote():
+    quote = {
+        "text": "人工智能正在改变我们的工作方式和生活方式。" * 10,
+        "start_seconds": 5,
+        "speaker": {"name": "某人"},
+        "podcast": {"slug": "show"},
+        "episode": {"slug": "ep"},
+    }
+    assert len(public_prerender.report_path(quote, "episode")) <= 480
+
+
+def test_report_path_drops_the_name_when_slugs_and_name_overflow():
+    """Codex on #578: shrinking the words alone left 598 characters."""
+    quote = {
+        "text": "人工智能正在改变我们的工作方式。" * 10,
+        "start_seconds": 5,
+        "share_id": "a" * 20,
+        "speaker": {"name": "张" * 28},
+        "podcast": {"slug": "p" * 90},
+        "episode": {"slug": "e" * 90},
+    }
+    path = public_prerender.report_path(quote, "episode")
+    assert len(path) <= 480 and "&n=" not in path and "&w=" in path

@@ -200,6 +200,12 @@ Admin only. Every write goes through the same services as `thestill user` / `adm
 |----------|--------|-------------|
 | `/api/top-podcasts` | GET | Top-podcasts chart (`?region=` ISO code, defaults to the user's region) |
 
+### Reports (`/api/reports`, spec #121)
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/reports` | POST | Signed in only. Flag one public quote as `{category, podcast_slug, episode_slug, start_seconds, text, surface, speaker_name?, share_id?, comment?}`, where `category` is one of `wrong_speaker`, `wrong_words`, `wrong_timestamp`, `relayed` or `other`. The episode must be public (404 otherwise), and a share id's own text wins. The same reader, quote and reason again returns the open report as `{id, duplicate: true}`. `REPORTS_PER_DAY` (20) per reader per 24 h, then 429 with `Retry-After`. Operators work the queue with `thestill reports list` / `resolve` |
+
 ### Public pages (`/api/public`, spec #94)
 
 Signed-out read API behind the public pages. Mounted only when

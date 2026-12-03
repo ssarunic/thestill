@@ -564,6 +564,8 @@ class Config(BaseModel):
     quota_imports_per_day: int = 5
     quota_translations_per_day: int = 20
     quota_narrations_per_day: int = 3
+    # Spec #121 A3: "Report a mistake" submissions per reader per 24 hours.
+    reports_per_day: int = 20
     quota_enforce: bool = True
     # A reservation older than this is released by housekeeping (a process
     # died between reserve and settle); longer than any paid call.
@@ -985,6 +987,7 @@ def load_config(env_file: Optional[str] = None) -> Config:
         "quota_imports_per_day": _env_int("QUOTA_IMPORTS_PER_DAY", 5),
         "quota_translations_per_day": _env_int("QUOTA_TRANSLATIONS_PER_DAY", 20),
         "quota_narrations_per_day": _env_int("QUOTA_NARRATIONS_PER_DAY", 3),
+        "reports_per_day": _env_int("REPORTS_PER_DAY", 20),
         "quota_enforce": _env_bool("QUOTA_ENFORCE", True),
         "quota_reservation_ttl_seconds": _env_int("QUOTA_RESERVATION_TTL_SECONDS", 900),
         "admin_alert_email": [e.strip() for e in os.getenv("ADMIN_ALERT_EMAIL", "").split(",") if e.strip()],

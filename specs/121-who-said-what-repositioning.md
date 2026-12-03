@@ -261,16 +261,25 @@ Contents, in plain words:
   `relayed` (someone else's words) and `other`. There is no proposal, only
   a flag and a comment.
 - **API.** `POST /api/reports`, signed in only. Signed-out readers go
-  through `/login?intent=report&next=…` and come back to the quote. It is
-  rate-limited by a new quota, `reports_per_day` (default 20).
+  through `/login#next=/report?…&intent=report`. A reader can send
+  `reports_per_day` reports in 24 hours (default 20, env `REPORTS_PER_DAY`),
+  counted from their own rows in `reports`. This is not a spec #104 quota,
+  because a new quota kind would mean rebuilding the `usage_events` CHECK
+  constraint on both backends. The same reader, quote and category again
+  returns the open report instead of a second one (by `fingerprint`, which
+  also counts other readers' reports of the same thing for the operator).
 - **Operator side.** `thestill reports list [--status open] [--json]`,
   `thestill reports resolve <id> --status fixed|rejected|duplicate --note …`.
   These are audited, like the entity CLI. Fixes use the existing tools:
   `transcript rename-speaker`, `quote-share revoke`, `entity …`. An
   operator alert fires on each new report.
-- **UI.** A small "Report" text button on every public quote card
-  (`QuoteCard`) and its server mirror. It opens a dialog with the five
-  categories and a comment box.
+- **UI.** A small "Report" link on every public quote card (`QuoteCard`)
+  and its server mirror. It opens a signed-in page, `/report?…`, with the
+  five categories and a comment box. It is a page, not a dialog, because
+  signing in returns to the app, whose pages have no quote cards to reopen
+  a dialog on. The quote travels in short query parameters, cut to fit the
+  512-character sign-in return path. With a share id, the server uses the
+  share's own full text.
 
 ### A4. The weekly edition
 
@@ -320,17 +329,31 @@ FILE [--dry-run]`:
 2. It checks the quote with spec #120's checker, run against that episode's
    transcript at `at=` (`verify_quotes`, with the directive as a one-quote
    `BestQuote`). The words must be found, and the named speaker must be the
-   resolved speaker there.
+   resolved speaker there. On top of that, an edition quote must be word for
+   word (`not_verbatim` otherwise). Only fillers (um, uh) may be skipped. A
+   quote is one unbroken passage: no "…", so a cut is two quotes. A
+   `[bracket]` is at most 3 words and stands for at most 4 spoken words.
+   The summary checker's 85% tolerance suits a model's tidying, not a
+   person's quote, and it would pass a dropped "not". Prose may not use
+   `>` blockquotes.
 3. On a pass, it stores the checked start time and the speaker's entity id
-   in `quotes_json`, and mints a short link (`quote_shares`,
-   `source='edition'`).
+   in `blocks_json`, and mints a short link (`quote_shares`,
+   `source='summary'`: a checked quote, like the episode page's, so one
+   quote has one link wherever it appears).
 4. On any failure, nothing is published, and the CLI prints the reason
    (`not_in_transcript`, `speaker_mismatch`, …) with the nearest match.
 5. Publishing again with the same series and date replaces the edition,
    audited. `thestill edition withdraw SERIES DATE --reason` sets
    `withdrawn` (410) and is audited.
-6. After publish, the page is submitted to IndexNow, and the public caches
-   for the landing, the topic page and the archive are cleared.
+6. After publish, the page is submitted to IndexNow (synchronously; the
+   CLI would kill a background thread). The CLI runs in its own process,
+   so the server's caches are not cleared. Instead they are short: edition
+   payloads and their head tags live a minute, and the sitemap reads
+   editions on every request.
+7. When the page is built, each quote is re-read: its episode by id, and
+   its speaker as the transcript now gives that segment. A spec #110 fix
+   or an entity merge reaches the edition. If the words are now someone
+   else's, or the speaker is hidden, the quote is withheld.
 
 **Pages.**
 
