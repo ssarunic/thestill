@@ -723,7 +723,7 @@ CREATE TABLE IF NOT EXISTS quote_share_hits (
     hits integer NOT NULL DEFAULT 0,
     PRIMARY KEY (share_id, day, referrer_host)
 );
--- Spec #121: the weekly Who said what editions (alembic 0032).
+-- Spec #121: the weekly Who said what editions (alembic 0033).
 CREATE TABLE IF NOT EXISTS editions (
     id text PRIMARY KEY,
     series text NOT NULL,
