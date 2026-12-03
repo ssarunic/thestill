@@ -404,8 +404,8 @@ class ShellRenderer:
             return HeadTags(
                 title=f"How this is made · {SITE_NAME}",
                 description=(
-                    "Where Thestill's summaries and quotes come from, how every public quote is checked against "
-                    "the transcript and its speaker, who is responsible, and how to report a mistake."
+                    "Where Thestill's summaries and quotes come from, how episode quotes are checked against "
+                    "the transcript, who is responsible, and how to report a mistake."
                 ),
                 canonical_path="/how-this-is-made",
                 index=True,

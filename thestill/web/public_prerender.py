@@ -387,7 +387,7 @@ class Fallback:
     queries: List[Dict[str, Any]]
 
 
-def query(name: str, args: Sequence[Any], data: Dict[str, Any], page_param: Any = None) -> Dict[str, Any]:
+def query(name: str, args: Sequence[Any], data: Any, page_param: Any = None) -> Dict[str, Any]:
     """A data-block entry. ``name`` is a ``publicKeys`` factory in
     ``api/public.ts`` (one definition of each React Query key); an entry
     with ``page_param`` seeds an infinite query's first page."""
@@ -1239,7 +1239,12 @@ def doc_fallback(state: "AppState", doc: str) -> Optional[Fallback]:
     filled file ``Help.tsx`` renders, and its text as the data block."""
     from .public_docs import load_doc
 
-    markdown = load_doc(doc, state.config.public_base_url or "")
+    base = state.config.public_base_url or ""
+    if not base and doc == "claude":
+        # Without a configured origin the connector address would be a bare
+        # "/mcp"; leave the page to the client, which uses its own origin.
+        return None
+    markdown = load_doc(doc, base)
     if markdown is None:
         return None
     article = el("article", render_doc_markdown(markdown), class_="ts-legal ts-summary")

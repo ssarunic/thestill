@@ -39,8 +39,8 @@ logger = get_logger(__name__)
 # can tell thestill's events apart (server events have no ``$host``).
 APP_PROPERTY = {"app": "thestill"}
 
-PublicKind = Literal["landing", "top", "podcast", "episode", "entity", "share", "legal", "claude"]
-PageKindOrNone = Literal["landing", "top", "podcast", "episode", "entity", "share", "legal", "claude", "none"]
+PublicKind = Literal["landing", "top", "podcast", "episode", "entity", "share", "legal", "claude", "how"]
+PageKindOrNone = Literal["landing", "top", "podcast", "episode", "entity", "share", "legal", "claude", "how", "none"]
 # Where a follow was made: the episode header's Follow (spec #117), or that
 # Follow pressed signed out and finished after sign-in; the show page (or its
 # follow carried through sign-in), the Top podcasts chart or the Add podcast

@@ -13,17 +13,17 @@ Thestill turns podcast episodes into text you can read, search and quote. This p
 
 A quote on an episode page is checked by code, not by the model:
 
-1. **The words are in the transcript.** The quote must match the transcript at the moment the summary cites. Small differences are allowed, such as a dropped "um" or a marked cut ("…"). A paraphrase is not allowed.
+1. **The words are in the transcript.** The quote must match the transcript, at the moment the summary cites or elsewhere in the episode. Small differences are allowed, such as a dropped "um" or a marked cut ("…"). A paraphrase is not allowed.
 2. **The speaker is who the summary says.** The person the summary names must be the person speaking at that moment in the transcript.
-3. **It is their own words.** A quote in which the speaker is reading out or retelling someone else's words is dropped.
+3. **It is their own words.** A quote the summary marks as read out, quoted or retold from someone else is dropped. This check relies on the summary saying so, so it is the one most worth reporting when it misses.
 
 A quote that fails any check is not shown. About a quarter of the model's picks fail and are left out. The timestamp on each quote is where it starts in the episode.
 
-Person and topic pages are moving to the same check. Until then, the quotes on them are passages from the transcript in which the person speaks or the topic is named.
+Person, topic and company pages, and the home page's "Who said what this week" panel, are moving to the same check. Until then, their quotes are passages picked automatically from the transcript, in which the person speaks or the subject is named.
 
 ## The weekly edition
 
-*Who said what this week* is written and edited by a person, not generated. Every quote in it goes through the same three checks before it is published, and links to its episode and minute.
+The weekly edition, at [/who-said-what](/who-said-what), is written and edited by a person, not generated. Every quote in it is checked by the same code before it is published: the words must be in the transcript, said by the person the edition names. The editor answers for the third check, that the words are the speaker's own. Each quote links to its episode and minute.
 
 ## Who is responsible
 

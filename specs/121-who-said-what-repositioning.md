@@ -489,6 +489,11 @@ brief:
 Each phase is its own PR from its own branch, merged in order. A release is
 tagged when a phase is merged, with no more than one tag a day.
 
+Exception: A0 to A3 ship as one release, tagged only once A1, A2 and A3
+are all merged. A1's How page and footer promise a Report link on every
+quote (A2) and link the weekly edition (A3), so A1 must not reach
+production without them.
+
 | Phase | PR content | Gate |
 |---|---|---|
 | A0 | Release `origin/main` as is: PR #563 plus the dependency bumps | The deploy succeeds. PostHog server events still arrive (posthog 8). An episode page drops a relayed quote. |
