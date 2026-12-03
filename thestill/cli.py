@@ -4778,6 +4778,99 @@ def edition_list(ctx, json_output):
         click.echo(f"{row['edition_date']}  {row['series']:<10} {state:<12} {row['title']}")
 
 
+def _report_service(ctx):
+    """Reader reports for CLI commands (spec #121 A3)."""
+    from .repositories.factory import make_repositories
+    from .services.report_service import ReportService
+    from .web.public_access import PublicVisibility
+
+    obj = ctx.obj
+    visibility = PublicVisibility(obj.repository, obj.entity_repository)
+    return ReportService(
+        make_repositories(obj.config).report,
+        repository=obj.repository,
+        episode_is_public=lambda podcast, episode: visibility.episode_is_public(str(podcast.id), episode),
+        audit=obj.abuse.audit if obj.abuse else None,
+    )
+
+
+@main.group("reports")
+def reports_group():
+    """Report a mistake (spec #121): readers' flags on public quotes."""
+
+
+@reports_group.command("list")
+@click.option("--status", type=click.Choice(["open", "fixed", "rejected", "duplicate"]), default=None)
+@click.option("--limit", default=100, show_default=True)
+@click.option("--json", "json_output", is_flag=True, help="Emit a JSON array.")
+@click.pass_context
+@require_config
+@log_command
+def reports_list(ctx, status, limit, json_output):
+    """Reports, newest first. "same" counts open reports of that quote and reason."""
+    rows = _report_service(ctx).list(status, limit)
+    base = (ctx.obj.config.public_base_url or "").rstrip("/")
+    if json_output:
+        click.echo(
+            json.dumps(
+                [
+                    {
+                        "id": r["id"],
+                        "status": r["status"],
+                        "category": r["category"],
+                        "created_at": str(r["created_at"]),
+                        "same_open": int(r["same_open"] or 0),
+                        "quote": r["context"].get("text"),
+                        "speaker": r["context"].get("speaker_name"),
+                        "where": f"{base}{r['context'].get('episode_path', '')}#t={r['anchor']['start_ms'] // 1000}",
+                        "surface": r["anchor"].get("surface"),
+                        "share_id": r["anchor"].get("share_id"),
+                        "comment": r["comment"],
+                        "resolution": (r.get("fix") or {}).get("note"),
+                    }
+                    for r in rows
+                ]
+            )
+        )
+        return
+    if not rows:
+        click.echo("No reports.")
+        return
+    for r in rows:
+        seconds = r["anchor"]["start_ms"] // 1000
+        text = r["context"].get("text") or ""
+        text = text if len(text) <= 80 else text[:79] + "…"
+        same = int(r["same_open"] or 0)
+        click.echo(
+            f"{r['id']}  {str(r['created_at'])[:16]}  {r['status']:<9} {r['category']:<15}"
+            f"{f' ×{same}' if same > 1 else ''}"
+        )
+        click.echo(f"    “{text}” — {r['context'].get('speaker_name') or 'unnamed'}")
+        click.echo(
+            f"    {base}{r['context'].get('episode_path', '')}#t={seconds}  (seen on {r['anchor'].get('surface')})"
+        )
+        if r["comment"]:
+            click.echo(f"    note: {r['comment']}")
+
+
+@reports_group.command("resolve")
+@click.argument("report_id")
+@click.option("--status", required=True, type=click.Choice(["fixed", "rejected", "duplicate"]))
+@click.option("--note", default=None, help="What was done, or why not (kept with the report, audited).")
+@click.pass_context
+@require_config
+@log_command
+def reports_resolve(ctx, report_id, status, note):
+    """Close an open report: fixed (with transcript/entity/quote-share tools), rejected or duplicate."""
+    from .services.abuse.actor import Actor
+
+    if _report_service(ctx).resolve(report_id, status, actor=Actor.cli(), note=note):
+        click.echo(f"✓ Report {report_id} {status}.")
+    else:
+        click.echo(f"❌ No open report {report_id}.", err=True)
+        ctx.exit(1)
+
+
 @main.group("sync-track")
 def sync_track_group():
     """Sync tracks (spec #116): landmarks of the audio an episode was transcribed from."""

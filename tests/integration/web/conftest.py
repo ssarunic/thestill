@@ -144,6 +144,19 @@ def app_state(app_config: Config) -> AppState:
         audit=abuse.audit,
     )
 
+    from thestill.services.report_service import ReportService
+
+    report_service = ReportService(
+        repos.report,
+        repository=repository,
+        episode_is_public=lambda podcast, episode: visibility.episode_is_public(str(podcast.id), episode),
+        quote_share_service=quote_share_service,
+        per_day=app_config.reports_per_day,
+        audit=abuse.audit,
+        alerts=abuse.alerts,
+        alert_in_background=False,
+    )
+
     return AppState(
         config=app_config,
         path_manager=path_manager,
@@ -168,6 +181,7 @@ def app_state(app_config: Config) -> AppState:
         entity_repository=entity_repository,
         refresh_on_open=refresh_on_open,
         edition_service=edition_service,
+        report_service=report_service,
         abuse=abuse,
     )
 

@@ -23,7 +23,7 @@ Person, topic and company pages, and the home page's "Who said what this week" p
 
 ## The weekly edition
 
-The weekly edition, at [/who-said-what](/who-said-what), is written and edited by a person, not generated. Every quote in it is checked by the same code before it is published: the words must be in the transcript, said by the person the edition names. The editor answers for the third check, that the words are the speaker's own. Each quote links to its episode and minute.
+The weekly edition, at [/who-said-what](/who-said-what), is written and edited by a person, not generated. Every quote in it is checked by code before it is published: the words must be in the transcript word for word, said by the person the edition names. If the transcript later gives those words to someone else, the quote comes off the page. The editor answers for the third check, that the words are the speaker's own. Each quote links to its episode and minute.
 
 ## Who is responsible
 

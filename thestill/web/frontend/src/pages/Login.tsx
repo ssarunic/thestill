@@ -29,6 +29,7 @@ const WHY: Record<SignInIntent | 'default', string> = {
   transcript: 'Sign in to read the full transcript, with speaker names and timestamps.',
   summary: 'Sign in to read the full summary, with the timeline, best quotes and more.',
   play: 'Sign in to listen from this moment, with the transcript alongside.',
+  report: 'Sign in to report a mistake in this quote, so we can follow it up with you.',
   default: 'Follow shows, read every transcript, and get a morning briefing across them.',
 }
 

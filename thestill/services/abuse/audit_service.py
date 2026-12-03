@@ -71,6 +71,8 @@ AUDIT_ACTIONS = (
     # Weekly editions (spec #121)
     "edition.publish",
     "edition.withdraw",
+    # Reader reports (spec #121 A3 / #86)
+    "report.resolve",
 )
 
 

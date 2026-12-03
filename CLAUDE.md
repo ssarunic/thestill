@@ -73,6 +73,10 @@ thestill edition check data/editions/ai/2026-12-04.md
 thestill edition publish data/editions/ai/2026-12-04.md [--dry-run]
 thestill edition withdraw ai 2026-12-04 --reason "..."   # audited
 thestill edition list [--json]
+# Readers' "Report a mistake" flags on public quotes (spec #121); fix with the
+# transcript / entity / quote-share tools, then record the outcome (audited):
+thestill reports list [--status open] [--json]
+thestill reports resolve <id> --status fixed|rejected|duplicate --note "..."
 
 # Summary genre profiles (spec #98): override > Apple category > general;
 # genre profiles only apply once listed in SUMMARY_PROFILES_ENABLED.
