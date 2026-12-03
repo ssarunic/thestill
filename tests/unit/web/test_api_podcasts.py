@@ -454,9 +454,8 @@ class TestFailureReasonVisibility:
 
     def _list(self, client, mock_app_state):
         podcast, episode = self._failed()
-        mock_app_state.repository.get_by_slug.return_value = podcast
-        mock_app_state.podcast_service.get_episodes_count.return_value = 1
-        mock_app_state.podcast_service.get_episodes.return_value = [episode]
+        mock_app_state.repository.get_podcast_row_by_slug.return_value = {"id": podcast.id, "slug": "show"}
+        mock_app_state.podcast_service.get_episode_page.return_value = ([episode], 1)
         response = client.get("/api/podcasts/show/episodes")
         assert response.status_code == 200
         return response.json()["episodes"][0]

@@ -20,7 +20,7 @@ import re
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Callable, List, Literal, NamedTuple, Optional, Union
+from typing import TYPE_CHECKING, Callable, List, Literal, NamedTuple, Optional, Tuple, Union
 
 from pydantic import BaseModel, computed_field
 from structlog import get_logger
@@ -397,56 +397,26 @@ class PodcastService:
         logger.info(f"Removing podcast: {podcast.title}")
         return self.feed_manager.remove_podcast(rss_url)
 
-    def get_podcasts(self) -> List[PodcastWithIndex]:
+    def get_podcasts(self, podcast_ids: Optional[List[str]] = None) -> List[PodcastWithIndex]:
         """
         Get all tracked podcasts with index numbers.
 
+        ``podcast_ids`` narrows the list (e.g. a remote caller's follows); the
+        index is then the position within that narrowed list.
+
         Returns:
             List of podcasts with human-friendly indices
+
+        One aggregate query (``list_podcast_rows``: metadata + episode counts),
+        ordered ``created_at DESC`` exactly like ``get_all()``, so the 1-based
+        index is unchanged. Previously this hydrated every episode of every
+        podcast (1 + P queries, the whole corpus) and counted in Python; MCP
+        ``list_podcasts`` / ``list_episodes`` and the podcast episode list
+        all paid that per call.
         """
-        podcasts = self.feed_manager.list_podcasts()
-        logger.debug(f"Listing {len(podcasts)} podcasts")
-
-        from ..models.podcast import EpisodeState
-
-        result = []
-        for idx, podcast in enumerate(podcasts, start=1):
-            # Count episodes that have completed the cleaning pipeline (CLEANED or SUMMARIZED)
-            episodes_processed = sum(
-                1 for ep in podcast.episodes if ep.state in (EpisodeState.CLEANED, EpisodeState.SUMMARIZED)
-            )
-            result.append(
-                PodcastWithIndex(
-                    id=podcast.id,
-                    index=idx,
-                    title=podcast.title,
-                    description=podcast.description,
-                    rss_url=str(podcast.rss_url),
-                    slug=podcast.slug,
-                    image_url=podcast.image_url,
-                    language=podcast.language,
-                    primary_category=podcast.primary_category,
-                    primary_subcategory=podcast.primary_subcategory,
-                    secondary_category=podcast.secondary_category,
-                    secondary_subcategory=podcast.secondary_subcategory,
-                    last_processed=podcast.last_processed,
-                    last_processed_at=podcast.last_processed_at,
-                    episodes_count=len(podcast.episodes),
-                    episodes_processed=episodes_processed,
-                    # THES-146: New metadata fields
-                    author=podcast.author,
-                    explicit=podcast.explicit,
-                    show_type=podcast.show_type,
-                    website_url=podcast.website_url,
-                    is_complete=podcast.is_complete,
-                    copyright=podcast.copyright,
-                    apple_url=podcast.apple_url,
-                    youtube_url=podcast.youtube_url,
-                    spotify_url=podcast.spotify_url,
-                )
-            )
-
-        return result
+        rows, _ = self.repository.list_podcast_rows(podcast_ids=podcast_ids)
+        logger.debug(f"Listing {len(rows)} podcasts")
+        return [PodcastWithIndex(index=idx, **row) for idx, row in enumerate(rows, start=1)]
 
     def get_podcast(self, podcast_id: Union[str, int]) -> Optional[Podcast]:
         """
@@ -592,92 +562,85 @@ class PodcastService:
         Returns:
             List of episodes with indices, or None if podcast not found
         """
-        # Get the podcast
         podcast = self.get_podcast(podcast_id)
         if not podcast:
             logger.warning(f"Podcast not found for episode listing: {podcast_id}")
             return None
 
-        # Get podcast index for response
-        podcasts = self.get_podcasts()
-        podcast_index = next((p.index for p in podcasts if str(p.rss_url) == str(podcast.rss_url)), 0)
-
-        # Sort episodes by pub_date descending (latest first)
-        sorted_episodes = sorted(
-            podcast.episodes,
-            key=lambda ep: ep.pub_date or datetime.min.replace(tzinfo=timezone.utc),
-            reverse=True,
+        podcast_index = next((p.index for p in self.get_podcasts() if p.id == podcast.id), 0)
+        episodes, _ = self.get_episode_page(
+            podcast.id,
+            podcast.slug,
+            limit=limit,
+            offset=offset,
+            since_hours=since_hours,
+            podcast_index=podcast_index,
         )
+        logger.debug(f"Listed {len(episodes)} episodes from: {podcast.title}")
+        return episodes
 
-        # Filter by date if since_hours specified
-        if since_hours is not None:
-            cutoff_time = datetime.now(timezone.utc) - timedelta(hours=since_hours)
-            sorted_episodes = [ep for ep in sorted_episodes if ep.pub_date and ep.pub_date >= cutoff_time]
-            logger.debug(f"Filtered to {len(sorted_episodes)} episodes from last {since_hours}h")
+    def get_episode_page(
+        self,
+        podcast_id: str,
+        podcast_slug: str,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+        since_hours: Optional[int] = None,
+        podcast_index: int = 0,
+    ) -> Tuple[List[EpisodeWithIndex], int]:
+        """One page of a podcast's episodes, newest first, plus the total.
 
-        # Apply offset and limit
-        sorted_episodes = sorted_episodes[offset : offset + limit]
+        ``podcast_id`` is the internal UUID (callers resolve it first).
+        Filtering, ordering (``pub_date DESC NULLS LAST``) and paging run in
+        SQL via ``get_all_episodes``, served by ``idx_episodes_podcast_id`` /
+        ``idx_episodes_pub_date_nulls_last``. ``since_hours`` keeps episodes
+        published in the last N hours (undated ones excluded, as before).
 
-        # Build result with indices (account for offset in indexing)
-        result = []
-        for idx, episode in enumerate(sorted_episodes, start=offset + 1):
-            # Extract summary preview if summary exists. Spec #35 — read via
-            # FileStorage and use FileNotFoundError to detect absence in one
-            # call instead of exists()+read (two S3 round-trips).
-            summary_preview = None
-            if episode.summary_path:
-                try:
-                    summary_preview = extract_summary_preview(
-                        self._read_relative(self.path_manager.summary_file(episode.summary_path))
-                    )
-                except FileNotFoundError:
-                    pass
-
-            result.append(
-                EpisodeWithIndex(
-                    id=episode.id,
-                    podcast_index=podcast_index,
-                    podcast_slug=podcast.slug,
-                    episode_index=idx,
-                    title=episode.title,
-                    slug=episode.slug,
-                    description=episode.description,
-                    pub_date=episode.pub_date,
-                    audio_url=str(episode.audio_url),
-                    duration=episode.duration,
-                    external_id=episode.external_id,
-                    state=episode.state.value,
-                    # Spec #35 — exists() probes also route through
-                    # FileStorage. Two HeadObject calls per episode on S3
-                    # is the price; the list-episodes path is a UI hot
-                    # path so we accept it for now (a future optimisation
-                    # could batch via list_files with a prefix).
-                    transcript_available=bool(
-                        episode.clean_transcript_path
-                        and self.file_storage.exists(
-                            self.path_manager.to_relative(
-                                self.path_manager.clean_transcript_file(episode.clean_transcript_path)
-                            )
-                        )
-                    ),
-                    summary_available=bool(
-                        episode.summary_path
-                        and self.file_storage.exists(
-                            self.path_manager.to_relative(self.path_manager.summary_file(episode.summary_path))
-                        )
-                    ),
-                    image_url=episode.image_url,
-                    summary_preview=summary_preview,
-                    # THES-146: New metadata fields
-                    explicit=episode.explicit,
-                    episode_type=episode.episode_type,
-                    episode_number=episode.episode_number,
-                    season_number=episode.season_number,
-                )
+        Availability flags come from the path columns and the preview from
+        the stored column (lazily backfilled), the same contract as
+        ``/api/episodes`` (spec #69 Phase 6.5) — no per-row file reads or
+        ``exists()`` probes.
+        """
+        date_from = datetime.now(timezone.utc) - timedelta(hours=since_hours) if since_hours is not None else None
+        rows, total = self.repository.get_all_episodes(
+            limit=limit,
+            offset=offset,
+            podcast_id=podcast_id,
+            date_from=date_from,
+        )
+        result = [
+            EpisodeWithIndex(
+                id=episode.id,
+                podcast_index=podcast_index,
+                podcast_slug=podcast_slug,
+                episode_index=idx,
+                title=episode.title,
+                slug=episode.slug,
+                description=episode.description,
+                pub_date=episode.pub_date,
+                audio_url=str(episode.audio_url),
+                duration=episode.duration,
+                external_id=episode.external_id,
+                state=episode.state.value,
+                transcript_available=bool(episode.clean_transcript_path),
+                summary_available=bool(episode.summary_path),
+                image_url=episode.image_url,
+                summary_preview=resolve_summary_preview(
+                    episode,
+                    repository=self.repository,
+                    path_manager=self.path_manager,
+                    file_storage=self.file_storage,
+                ),
+                # THES-146: New metadata fields
+                explicit=episode.explicit,
+                episode_type=episode.episode_type,
+                episode_number=episode.episode_number,
+                season_number=episode.season_number,
             )
-
-        logger.debug(f"Listed {len(result)} episodes from: {podcast.title}")
-        return result
+            for idx, (_podcast, episode) in enumerate(rows, start=offset + 1)
+        ]
+        return result, total
 
     def get_episodes_count(self, podcast_id: Union[str, int], since_hours: Optional[int] = None) -> Optional[int]:
         """
@@ -694,11 +657,8 @@ class PodcastService:
         if not podcast:
             return None
 
-        if since_hours is not None:
-            cutoff_time = datetime.now(timezone.utc) - timedelta(hours=since_hours)
-            return sum(1 for ep in podcast.episodes if ep.pub_date and ep.pub_date >= cutoff_time)
-
-        return len(podcast.episodes)
+        _, total = self.get_episode_page(podcast.id, podcast.slug, limit=0, since_hours=since_hours)
+        return total
 
     def get_transcript(self, podcast_id: Union[str, int], episode_id: Union[str, int]) -> Optional[TranscriptResult]:
         """

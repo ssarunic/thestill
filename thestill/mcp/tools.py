@@ -530,8 +530,9 @@ def setup_tools(
 
         def _my_podcasts():
             """The remote caller's followed podcasts, with the list's stats."""
-            followed = set(follower_service.follower_repository.get_followed_podcast_ids(identity.user.id))
-            return [p for p in podcast_service.get_podcasts() if p.id in followed]
+            followed = follower_service.follower_repository.get_followed_podcast_ids(identity.user.id)
+            # Filtered in SQL; remote rows never expose the order-dependent index.
+            return podcast_service.get_podcasts(podcast_ids=list(followed))
 
         def _episode_links(podcast_slug, episode_slug, audio_url):
             """``episode_url`` (the page Claude should link) + ``audio_url``."""

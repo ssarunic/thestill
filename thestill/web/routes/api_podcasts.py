@@ -291,9 +291,10 @@ def get_podcast(
 @router.get("/{podcast_slug}/episodes")
 def get_podcast_episodes(
     podcast_slug: str,
-    limit: int = 20,
-    offset: int = 0,
-    since_hours: Optional[int] = None,
+    # Server-side cap as on /api/episodes (spec #69 Phase 6.4); the UI pages by 20.
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    since_hours: Optional[int] = Query(None, ge=0),
     state: AppState = Depends(get_app_state),
     user: User = Depends(require_auth),
 ) -> dict:
@@ -309,19 +310,18 @@ def get_podcast_episodes(
     Returns:
         List of episodes with their metadata, processing status, and pagination info.
     """
-    podcast = state.repository.get_by_slug(podcast_slug)
-    if not podcast:
+    # Light metadata lookup + one SQL page. This previously hydrated the
+    # podcast's whole back catalog three times and, via get_podcasts(), every
+    # episode of every podcast just to compute ``podcast_index`` (~1 + P
+    # queries per page view). ``podcast_index`` is a legacy CLI list position
+    # nothing renders here, pinned to 0 as on ``GET /{podcast_slug}``.
+    row = state.repository.get_podcast_row_by_slug(podcast_slug)
+    if not row:
         not_found("Podcast", podcast_slug)
 
-    # Get total count for pagination
-    total = state.podcast_service.get_episodes_count(podcast.id, since_hours=since_hours)
-    if total is None:
-        not_found("Podcast", podcast_slug)
-
-    episodes = state.podcast_service.get_episodes(podcast.id, limit=limit, offset=offset, since_hours=since_hours)
-
-    if episodes is None:
-        not_found("Podcast", podcast_slug)
+    episodes, total = state.podcast_service.get_episode_page(
+        row["id"], row["slug"], limit=limit, offset=offset, since_hours=since_hours
+    )
 
     items = []
     for e in episodes:
