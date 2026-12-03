@@ -10,6 +10,7 @@ export const TopChart = preloadable(() => import('./TopChart'))
 export const Show = preloadable(() => import('./Show'))
 export const Episode = preloadable(() => import('./Episode'))
 export const EntityPage = preloadable(() => import('./EntityPage'))
+export const Help = preloadable(() => import('./Help'))
 
 const PRELOADS: Record<PrerenderedPage, (() => Promise<unknown>)[]> = {
   episode: [Episode.preload, PublicSummaryViewer.preload],
@@ -17,6 +18,7 @@ const PRELOADS: Record<PrerenderedPage, (() => Promise<unknown>)[]> = {
   entity: [EntityPage.preload],
   landing: [Landing.preload, PublicSummaryViewer.preload],
   top: [TopChart.preload],
+  doc: [Help.preload],
 }
 
 export function preloadPublicPage(page: PrerenderedPage): Promise<unknown> {

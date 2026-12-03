@@ -17,6 +17,8 @@ from thestill.web import public_shell
         ("/privacy#cookies", "legal"),
         ("/claude", "claude"),
         ("/claude/extra", None),
+        ("/how-this-is-made", "how"),
+        ("/how-this-is-made/x", None),
         ("/podcasts/hard-fork", "podcast"),
         ("/podcasts/hard-fork?intent=follow", "podcast"),
         ("/podcasts/hard-fork/episodes/ep-1", "episode"),

@@ -1,5 +1,7 @@
-// Spec #94 — the signed-out shell: sticky header, footer with the model
-// disclaimer, the editorial token scope, and scroll restoration on Back.
+// Spec #94 — the signed-out shell: sticky header, footer, the editorial
+// token scope, and scroll restoration on Back. Spec #121 replaced the
+// footer's "can be wrong" disclaimer with How this is made and the way to
+// report a mistake. ``public_prerender._chrome`` is the server's copy.
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import '../../styles/public.css'
 import { useScrollRestoration } from '../../hooks/useScrollRestoration'
@@ -36,15 +38,15 @@ function SiteFooter() {
             <Link to="/" className="ts-wordmark">
               thestill
             </Link>
-            <span className="ts-footer-line">Read your podcasts.</span>
+            <span className="ts-footer-line">Who said what, this week.</span>
           </div>
         </div>
         <p className="ts-footer-legal">
           <a href="https://github.com/ssarunic/thestill" target="_blank" rel="noopener noreferrer">
             Open source on GitHub
           </a>{' '}
-          · <Link to="/terms">Terms</Link> · <Link to="/privacy">Privacy</Link> · Summaries and quotes are produced by a
-          language model and speech recognition; they can be wrong.
+          · <Link to="/terms">Terms</Link> · <Link to="/privacy">Privacy</Link> ·{' '}
+          <Link to="/how-this-is-made">How this is made</Link> · Found a mistake in a quote? Report it from the quote.
         </p>
       </div>
     </footer>

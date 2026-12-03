@@ -348,7 +348,7 @@ def test_links_are_canonical(site, app_state):
     _seed_people(app_state)
     page = _parse(site.get(EPISODE).text)
     internal = re.compile(
-        r"^/(?:|top|terms|privacy|podcasts/[a-z0-9-]+(?:/episodes/[a-z0-9-]+(?:#t=\d+)?)?|entities/[a-z]+/[a-z0-9-]+)$"
+        r"^/(?:|top|terms|privacy|how-this-is-made|podcasts/[a-z0-9-]+(?:/episodes/[a-z0-9-]+(?:#t=\d+)?)?|entities/[a-z]+/[a-z0-9-]+)$"
     )
     for href in page.hrefs:
         assert "?t=" not in href and "?page=" not in href, href
@@ -715,7 +715,7 @@ def test_landing_has_the_latest_summary_and_fresh_links(site, app_state):
     response = site.get("/", headers={"User-Agent": BING})
     page = _parse(response.text)
     text = " ".join(_norm(t) for t in page.texts)
-    assert page.tags.count("h1") == 1 and "Read your podcasts." in text
+    assert page.tags.count("h1") == 1 and "Know what the podcast world said this week." in text
     assert "Latest summary" in text and "Two hosts argue about chips." in text
     assert "Recently summarised" in text and EPISODE in page.hrefs
     by_query = {(q["query"], tuple(q["args"])): q["data"] for q in _bootstrap(page)["queries"]}
@@ -725,6 +725,49 @@ def test_landing_has_the_latest_summary_and_fresh_links(site, app_state):
     assert by_query[("summary", ("public-show", "summarised"))]["content"].startswith("## ")
     _assert_subset(page)
     assert len({site.get("/", headers={"User-Agent": ua}).text for ua in USER_AGENTS}) == 1
+
+
+@pytest.mark.parametrize("path", ["/how-this-is-made", "/claude"])
+def test_help_pages_have_their_content_in_the_html(site, app_state, path):
+    """Spec #121 — the Markdown help pages are server-written from the same
+    filled file the app renders, so a crawler reads them without scripts."""
+    page = _parse(site.get(path, headers={"User-Agent": BING}).text)
+    text = " ".join(_norm(t) for t in page.texts)
+    assert page.tags.count("h1") == 1
+    (entry,) = [q for q in _bootstrap(page)["queries"] if q["query"] == "help"]
+    assert entry["args"] == [path.strip("/")]
+    assert "{{" not in entry["data"]
+    if path == "/how-this-is-made":
+        assert "How this is made" in text and "Sasa Sarunic" in text
+        assert "Who is responsible" in text and "Corrections" in text
+    else:
+        assert "https://thestill.test/mcp" in text
+        assert "mailto:support@thestill.me" in page.hrefs
+    _assert_subset(page)
+    assert len({site.get(path, headers={"User-Agent": ua}).text for ua in USER_AGENTS}) == 1
+
+
+def test_connector_guide_is_not_server_written_without_a_base_url(app_state, static_dir):
+    """With no PUBLIC_BASE_URL the connector address would be a bare "/mcp":
+    the page is left to the client, which knows its own origin."""
+    app_state.config.public_base_url = ""
+    assert public_prerender.doc_fallback(app_state, "claude") is None
+    assert public_prerender.doc_fallback(app_state, "how-this-is-made") is not None
+
+
+def test_only_help_pages_keep_mailto_links():
+    source = "[write](mailto:a@b.test) [bad](javascript:alert(1))"
+    assert "href" not in public_prerender.render_markdown(source)
+    doc = public_prerender.render_doc_markdown(source)
+    assert 'href="mailto:a@b.test"' in doc and "javascript" not in doc
+
+
+def test_footer_links_to_how_this_is_made_instead_of_a_disclaimer(site, app_state):
+    page = _parse(site.get("/", headers={"User-Agent": BING}).text)
+    text = " ".join(_norm(t) for t in page.texts)
+    assert "/how-this-is-made" in page.hrefs
+    assert "can be wrong" not in text
+    assert "Who said what, this week." in text
 
 
 def test_top_shows_the_chart_for_the_visitors_region(site, app_state, monkeypatch):

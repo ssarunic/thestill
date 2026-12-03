@@ -24,7 +24,7 @@ the OAuth callback that calls it turns any exception into a failed login.
 
 from typing import Final, Literal, Optional
 
-PublicPageKind = Literal["landing", "top", "podcast", "episode", "entity", "share", "legal", "claude"]
+PublicPageKind = Literal["landing", "top", "podcast", "episode", "entity", "share", "legal", "claude", "how"]
 
 # What ``users.signup_source`` may hold. Legal pages, the Claude guide and
 # every non-public path collapse to "direct".
@@ -55,6 +55,9 @@ def public_page_kind(path: Optional[str]) -> Optional[PublicPageKind]:
         if head == "claude" and n == 1:
             # Spec #108 — the connector guide.
             return "claude"
+        if head == "how-this-is-made" and n == 1:
+            # Spec #121 — sources, checks and corrections.
+            return "how"
         if head == "share":
             return "share"
         if head == "podcasts" and n == 2:

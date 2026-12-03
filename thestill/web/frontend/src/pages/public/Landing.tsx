@@ -1,5 +1,6 @@
-// Spec #94 — the landing page: what thestill is in one screen, one real
-// summary, one subject heard across several shows, and what signing in adds.
+// Spec #94 — the landing page. Spec #121 leads with the promise and with
+// one subject heard across several shows; one real summary follows. The
+// server writes the same words (``public_prerender.landing_fallback``).
 import { Suspense } from 'react'
 import { Link } from 'react-router-dom'
 import { entityPath, episodePath, formatDate } from '../../api/public'
@@ -126,8 +127,8 @@ function FreshThisWeek() {
 }
 
 const OUTCOMES = [
+  ['Your morning briefing', 'One page across every show you follow, each morning: what was said, and who said it.'],
   ['Your inbox', 'Every new episode of the shows you follow, summarised the morning it drops.'],
-  ['Your briefing', 'One page across all your shows each morning, narrated if you like.'],
   ['Your knowledge base', 'Search every mention of anything across every show you follow, and ask Claude about it.'],
 ]
 
@@ -136,15 +137,14 @@ export default function Landing() {
     <div className="ts-container">
       <section className="ts-hero" style={{ flexDirection: 'column', gap: 16, paddingTop: 56 }}>
         <h1 className="ts-page-title" style={{ fontSize: 'clamp(32px, 6vw, 48px)', lineHeight: 1.1 }}>
-          Read your podcasts.
+          Know what the podcast world said this week.
         </h1>
         <p className="ts-standfirst">
-          thestill turns every episode you follow into a summary you can read in three minutes, with every quote
-          attributed and timed, and a morning briefing across all of them.
+          Thestill listens to the AI, tech and business shows you follow and turns them into one morning briefing,
+          with every quote attributed and timed.
         </p>
       </section>
       <div className="ts-stack" style={{ maxWidth: 'var(--main-column)', paddingTop: 40 }}>
-        <LatestSummary />
         <WhoSaidWhat />
         <section className="ts-section" aria-labelledby="outcomes">
           <div className="ts-section-head">
@@ -163,6 +163,7 @@ export default function Landing() {
             ))}
           </dl>
         </section>
+        <LatestSummary />
         <FreshThisWeek />
       </div>
     </div>

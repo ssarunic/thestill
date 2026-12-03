@@ -129,12 +129,15 @@ function App() {
         } />
       ))}
 
-      {/* Spec #108 — the Claude connector guide, readable signed in or not. */}
-      <Route path="/claude" element={
-        <Suspense fallback={<PageLoader />}>
-          <HelpPage doc="claude" />
-        </Suspense>
-      } />
+      {/* Spec #108 — the Claude connector guide, and spec #121's How this is
+          made, readable signed in or not. */}
+      {(['claude', 'how-this-is-made'] as const).map((doc) => (
+        <Route key={doc} path={`/${doc}`} element={
+          <Suspense fallback={<PageLoader />}>
+            <HelpPage doc={doc} />
+          </Suspense>
+        } />
+      ))}
 
       {/* Protected routes with layout */}
       <Route path="/" element={

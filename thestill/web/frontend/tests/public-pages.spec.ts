@@ -119,7 +119,7 @@ async function mockPublicApi(page: Page): Promise<string[]> {
 test('landing renders the latest summary without signed-in calls', async ({ page }) => {
   const privateCalls = await mockPublicApi(page)
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Read your podcasts')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Know what the podcast world said this week')
   await expect(page.getByText('Chips and Cheese').first()).toBeVisible()
   expect(privateCalls).toEqual([])
 })

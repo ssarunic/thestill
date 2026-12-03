@@ -95,6 +95,7 @@ from .error_handlers import register_abuse_handlers
 from .mcp_oauth import OAUTH_PATHS, build_mcp_oauth
 from .middleware import BodySizeLimitMiddleware, LoggingMiddleware, SecurityHeadersMiddleware
 from .public_access import has_valid_session
+from .public_docs import static_dir as public_static_dir
 from .public_prerender import Outcome, get_prerenderer, inject_body
 from .public_shell import (
     ROBOTS_PRIVATE,
@@ -988,7 +989,7 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
 
     # Serve static frontend files. THESTILL_STATIC_DIR points tests (and
     # unusual deployments) at another build directory.
-    static_dir = Path(os.getenv("THESTILL_STATIC_DIR") or Path(__file__).parent / "static")
+    static_dir = public_static_dir()
     if static_dir.exists():
         # Mount static assets (JS, CSS) with aggressive caching
         assets_dir = static_dir / "assets"
