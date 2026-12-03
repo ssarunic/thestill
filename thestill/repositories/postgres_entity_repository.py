@@ -1005,7 +1005,7 @@ class PostgresEntityRepository(EntityRepository):
         with connect(self.dsn) as conn:
             rows = conn.execute(
                 RECENT_MENTIONS_BY_EPISODE_SQL.format(p="%s"),
-                (entity_id, episodes_limit, per_episode),
+                (entity_id, episodes_limit, entity_id, per_episode),
             ).fetchall()
         counts = {as_str(r["episode_id"]): r["episode_moments"] for r in rows}
         return [_row_to_mention_context(r) for r in rows], counts

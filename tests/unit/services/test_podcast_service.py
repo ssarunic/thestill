@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, Mock
 import pytest
 
 from thestill.models.podcast import Episode, Podcast
-from thestill.repositories.podcast_repository import PodcastRepository
+from thestill.repositories.podcast_repository import EpisodeRepository, PodcastRepository
 from thestill.services.podcast_service import (
     EpisodeWithIndex,
     PodcastService,
@@ -31,8 +31,12 @@ def temp_storage():
 
 @pytest.fixture
 def mock_repository():
-    """Create mock podcast repository."""
-    return Mock(spec=PodcastRepository)
+    """Create mock podcast repository (both interfaces, as every backend implements)."""
+
+    class _PodcastAndEpisodeRepository(PodcastRepository, EpisodeRepository):
+        pass
+
+    return Mock(spec=_PodcastAndEpisodeRepository)
 
 
 @pytest.fixture
@@ -145,6 +149,43 @@ def _wire_repo_lookups(podcast_service, sample_podcasts):
     repo.get_by_url.side_effect = lambda url: next((p for p in sample_podcasts if str(p.rss_url) == url), None)
 
 
+def _wire_list_queries(podcast_service, podcasts):
+    """Fake the two SQL-backed list queries over the fixtures.
+
+    ``list_podcast_rows`` (metadata + episode counts, in list order) and
+    ``get_all_episodes`` (one podcast's page, ``pub_date DESC NULLS LAST``)
+    replaced whole-corpus hydration in ``get_podcasts`` / ``get_episodes``.
+    """
+    from thestill.models.podcast import EpisodeState
+
+    def rows(podcast_ids=None, q=None, limit=None, offset=0):
+        chosen = [p for p in podcasts if podcast_ids is None or p.id in podcast_ids]
+        out = [
+            {
+                "id": p.id,
+                "title": p.title,
+                "description": p.description,
+                "rss_url": str(p.rss_url),
+                "slug": p.slug,
+                "episodes_count": len(p.episodes),
+                "episodes_processed": sum(
+                    1 for e in p.episodes if e.state in (EpisodeState.CLEANED, EpisodeState.SUMMARIZED)
+                ),
+            }
+            for p in chosen
+        ]
+        return out, len(out)
+
+    def page(limit=20, offset=0, podcast_id=None, date_from=None, **_):
+        podcast = next(p for p in podcasts if p.id == podcast_id)
+        eps = [e for e in podcast.episodes if date_from is None or (e.pub_date and e.pub_date >= date_from)]
+        eps.sort(key=lambda e: (e.pub_date is None, -(e.pub_date.timestamp() if e.pub_date else 0)))
+        return [(podcast, e) for e in eps[offset : offset + limit]], len(eps)
+
+    podcast_service.repository.list_podcast_rows.side_effect = rows
+    podcast_service.repository.get_all_episodes.side_effect = page
+
+
 class TestAddPodcast:
     """Test add_podcast method."""
 
@@ -224,10 +265,8 @@ class TestGetPodcasts:
 
     def test_get_podcasts_empty(self, podcast_service):
         """Should return empty list when no podcasts."""
-        # Setup mocks
-        podcast_service.feed_manager.list_podcasts.return_value = []
+        _wire_list_queries(podcast_service, [])
 
-        # Execute
         result = podcast_service.get_podcasts()
 
         # Verify
@@ -235,10 +274,8 @@ class TestGetPodcasts:
 
     def test_get_podcasts_with_data(self, podcast_service, sample_podcasts):
         """Should return podcasts with index numbers."""
-        # Setup mocks
-        podcast_service.feed_manager.list_podcasts.return_value = sample_podcasts
+        _wire_list_queries(podcast_service, sample_podcasts)
 
-        # Execute
         result = podcast_service.get_podcasts()
 
         # Verify
@@ -253,6 +290,15 @@ class TestGetPodcasts:
         assert result[1].title == "News Daily"
         assert result[1].episodes_count == 1
         assert result[1].episodes_processed == 0
+
+    def test_get_podcasts_filtered_by_ids(self, podcast_service, sample_podcasts):
+        """``podcast_ids`` narrows in the query; indices follow the narrowed list."""
+        _wire_list_queries(podcast_service, sample_podcasts)
+
+        result = podcast_service.get_podcasts(podcast_ids=[sample_podcasts[1].id])
+
+        assert [(p.index, p.title) for p in result] == [(1, "News Daily")]
+        podcast_service.feed_manager.list_podcasts.assert_not_called()
 
 
 class TestGetPodcast:
@@ -419,6 +465,8 @@ class TestGetEpisodes:
         """Should list episodes with indices."""
         # Setup mocks
         podcast_service.feed_manager.list_podcasts.return_value = sample_podcasts
+        _wire_list_queries(podcast_service, sample_podcasts)
+        podcast_service.repository.set_episode_summary_preview = Mock()
         # Spec #35 — paths must be UNDER the storage root for to_relative()
         # to work, but the files themselves don't need to exist; the new
         # FileStorage-backed reads handle FileNotFoundError gracefully.
@@ -437,6 +485,20 @@ class TestGetEpisodes:
         assert result[0].episode_index == 1  # Latest by date
         assert result[0].title == "Episode 1"
         assert result[0].state == "cleaned"
+        assert result[0].transcript_available is True  # from the path column, no file probe
+        assert result[1].transcript_available is False
+
+    def test_get_episodes_pages_in_the_query(self, podcast_service, sample_podcasts):
+        """Offset/limit reach the repository; episode_index continues across pages."""
+        podcast_service.feed_manager.list_podcasts.return_value = sample_podcasts
+        _wire_list_queries(podcast_service, sample_podcasts)
+
+        result = podcast_service.get_episodes(1, limit=1, offset=1)
+
+        assert [(e.episode_index, e.title) for e in result] == [(2, "Episode 2")]
+        kwargs = podcast_service.repository.get_all_episodes.call_args.kwargs
+        assert (kwargs["limit"], kwargs["offset"], kwargs["podcast_id"]) == (1, 1, sample_podcasts[0].id)
+        assert podcast_service.get_episodes_count(1) == 2
 
     def test_get_episodes_podcast_not_found(self, podcast_service, sample_podcasts):
         """Should return None if podcast not found."""
