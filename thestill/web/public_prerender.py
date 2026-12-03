@@ -351,14 +351,21 @@ def report_path(quote: Dict[str, Any], surface: str) -> str:
     if quote.get("share_id"):
         params["q"] = quote["share_id"]
     params["n"] = _cut((quote.get("speaker") or {}).get("name") or "", 80)
-    limit = 160
-    while True:
-        params["w"] = _cut(quote["text"], limit)
-        path = f"/report?{urlencode(params)}"
-        # Under the sign-in return path's 512 once encoded (REPORT_PATH_MAX).
-        if len(path) <= 480 or limit <= 12:
-            return path
-        limit = int(limit * 0.8)
+    # Under the sign-in return path's 512 once encoded (REPORT_PATH_MAX):
+    # shrink the words, then drop the display-only name, as the TS does.
+    for with_name in (True, False):
+        if not with_name:
+            params.pop("n", None)
+        limit = 160
+        while True:
+            params["w"] = _cut(quote["text"], limit)
+            path = f"/report?{urlencode(params)}"
+            if len(path) <= 480 or (limit <= 12 and not with_name):
+                return path
+            if limit <= 12:
+                break
+            limit = int(limit * 0.8)
+    return path
 
 
 def entity_path(ref: Dict[str, Any]) -> str:

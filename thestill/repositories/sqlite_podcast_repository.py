@@ -1940,6 +1940,7 @@ class SqlitePodcastRepository(PodcastRepository, EpisodeRepository):
             CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at);
             CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_reports_fingerprint ON reports(fingerprint);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_open_once ON reports(user_id, fingerprint) WHERE status = 'open';
             """
         )
 

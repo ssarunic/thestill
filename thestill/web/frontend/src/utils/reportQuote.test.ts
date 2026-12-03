@@ -45,6 +45,25 @@ describe('reportQuote (spec #121 A3)', () => {
     expect(parseReportParams(path.split('?')[1])!.words.startsWith('人工智能')).toBe(true)
   })
 
+  it('drops the speaker name when long slugs and a long non-Latin name still overflow', () => {
+    const path = reportPath(
+      {
+        ...quote,
+        text: '人工智能正在改变我们的工作方式。'.repeat(10),
+        share_id: 'a'.repeat(20),
+        speaker: { name: '张'.repeat(28) },
+        podcast: { slug: 'p'.repeat(90) },
+        episode: { slug: 'e'.repeat(90) },
+      },
+      'episode',
+    )
+    expect(path.length).toBeLessThanOrEqual(480)
+    expect(safeNextPath(path)).toBe(path)
+    const parsed = parseReportParams(path.split('?')[1])!
+    expect(parsed.speakerName).toBeNull()
+    expect(parsed.words.startsWith('人工')).toBe(true)
+  })
+
   it('refuses a URL that names no quote', () => {
     expect(parseReportParams('p=show&e=ep&t=-1&w=x')).toBeNull()
     expect(parseReportParams('p=Show!&e=ep&t=1&w=x')).toBeNull()

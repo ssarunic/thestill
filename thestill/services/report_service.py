@@ -158,7 +158,10 @@ class ReportService:
                 429, f"You've sent {self._per_day} reports today. Thank you; you can send more tomorrow.", 3600
             )
         report_id = str(uuid.uuid4())
-        self._repo.insert(
+        # The per-day count above can be passed by a few overlapping sends
+        # (user_rate_limit bounds those); a duplicate cannot: the database
+        # keeps one open report per reader and fingerprint.
+        stored = self._repo.insert(
             {
                 "id": report_id,
                 "user_id": user_id,
@@ -172,6 +175,9 @@ class ReportService:
                 "created_at": now,
             }
         )
+        if not stored:
+            raced = self._repo.find_open(user_id, fingerprint)
+            return {"id": raced["id"] if raced else None, "duplicate": True}
         logger.info(
             "quote_reported",
             report_id=report_id,

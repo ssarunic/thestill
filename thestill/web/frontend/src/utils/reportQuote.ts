@@ -58,13 +58,19 @@ export function reportPath(quote: ReportableQuote, surface: ReportSurface): stri
   })
   if (quote.share_id) params.set('q', quote.share_id)
   params.set('n', cut(quote.speaker.name, 80))
-  let max = REPORT_WORDS_MAX
-  for (;;) {
-    params.set('w', cut(quote.text, max))
-    const path = `/report?${params.toString()}`
-    if (path.length <= REPORT_PATH_MAX || max <= 12) return path
-    max = Math.floor(max * 0.8)
+  // Shrink the words first; if long slugs and a long (non-Latin) name still
+  // overflow, drop the name, which is display-only (the server has its own).
+  // Past the sign-in limit, ``next`` would be dropped and the report lost.
+  for (const withName of [true, false]) {
+    if (!withName) params.delete('n')
+    for (let max = REPORT_WORDS_MAX; ; max = Math.floor(max * 0.8)) {
+      params.set('w', cut(quote.text, max))
+      const path = `/report?${params.toString()}`
+      if (path.length <= REPORT_PATH_MAX || (max <= 12 && !withName)) return path
+      if (max <= 12) break
+    }
   }
+  return `/report?${params.toString()}`
 }
 
 export interface ReportRequest {

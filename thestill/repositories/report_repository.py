@@ -64,11 +64,14 @@ class ReportRepository(ABC):
 
     # -- writes -----------------------------------------------------------
 
-    def insert(self, report: Dict[str, Any]) -> None:
+    def insert(self, report: Dict[str, Any]) -> bool:
+        """Store a new open report. False when the reader already has an
+        open one with this fingerprint (``idx_reports_open_once``): two
+        overlapping sends store one row, whichever commits first."""
         p = self.placeholder
-        self._execute(
+        inserted = self._execute(
             f"INSERT INTO reports (id, user_id, episode_id, target_kind, category, anchor_json, context_json, "
-            f"comment, fingerprint, status, created_at) VALUES ({', '.join([p] * 11)})",
+            f"comment, fingerprint, status, created_at) VALUES ({', '.join([p] * 11)}) ON CONFLICT DO NOTHING",
             (
                 report["id"],
                 report.get("user_id"),
@@ -83,6 +86,7 @@ class ReportRepository(ABC):
                 self._timestamp(report.get("created_at") or datetime.now(timezone.utc)),
             ),
         )
+        return bool(inserted)
 
     def resolve(self, report_id: str, status: str, *, note: Optional[str], resolved_by: str) -> bool:
         """Close an open report. False when there is none, or it is closed."""

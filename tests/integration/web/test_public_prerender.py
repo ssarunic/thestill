@@ -923,3 +923,17 @@ def test_report_path_fits_a_non_latin_quote():
         "episode": {"slug": "ep"},
     }
     assert len(public_prerender.report_path(quote, "episode")) <= 480
+
+
+def test_report_path_drops_the_name_when_slugs_and_name_overflow():
+    """Codex on #578: shrinking the words alone left 598 characters."""
+    quote = {
+        "text": "人工智能正在改变我们的工作方式。" * 10,
+        "start_seconds": 5,
+        "share_id": "a" * 20,
+        "speaker": {"name": "张" * 28},
+        "podcast": {"slug": "p" * 90},
+        "episode": {"slug": "e" * 90},
+    }
+    path = public_prerender.report_path(quote, "episode")
+    assert len(path) <= 480 and "&n=" not in path and "&w=" in path

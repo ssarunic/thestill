@@ -87,6 +87,18 @@ def test_find_open_is_per_user_and_fingerprint(repo):
     assert repo.find_open(USER, "fp-1") is None
 
 
+def test_one_open_report_per_reader_and_fingerprint(repo):
+    """Two overlapping sends store one row (Codex on #578); once resolved,
+    the same reader may report the same thing again."""
+    first, second = report(), report()
+    assert repo.insert(first) is True
+    assert repo.insert(second) is False
+    assert repo.get(second["id"]) is None
+    assert repo.insert(report(user=OTHER)) is True
+    repo.resolve(first["id"], "fixed", note=None, resolved_by="cli")
+    assert repo.insert(second) is True
+
+
 def test_count_by_user_since(repo):
     now = datetime.now(timezone.utc)
     repo.insert(report(at=now - timedelta(hours=30)))

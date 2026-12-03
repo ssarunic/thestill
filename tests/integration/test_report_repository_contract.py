@@ -53,6 +53,7 @@ def repo():
 test_insert_get_round_trip = cases.test_insert_get_round_trip
 test_find_open_is_per_user_and_fingerprint = cases.test_find_open_is_per_user_and_fingerprint
 test_count_by_user_since = cases.test_count_by_user_since
+test_one_open_report_per_reader_and_fingerprint = cases.test_one_open_report_per_reader_and_fingerprint
 test_resolve_once_and_list_with_same_open_counts = cases.test_resolve_once_and_list_with_same_open_counts
 
 
