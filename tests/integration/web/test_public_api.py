@@ -907,3 +907,23 @@ def test_edition_drops_a_quote_whose_speaker_was_hidden_since(anon, app_state):
     api_public._edition_cache.clear()
     body = anon.get("/api/public/editions/ai/2026-12-04").json()
     assert [b["kind"] for b in body["blocks"]] == ["markdown"]
+
+
+def test_cli_publishes_an_edition_read_from_stdin(app_state, monkeypatch):
+    """Prod runs the CLI in a container; the edition file is on the editor's
+    laptop, so ``-`` takes it from stdin."""
+    from click.testing import CliRunner
+
+    from thestill import cli as cli_module
+
+    _seed_edition_corpus(app_state)
+    monkeypatch.setattr(cli_module, "_edition_service", lambda ctx: app_state.edition_service)
+    monkeypatch.setenv("STORAGE_PATH", str(app_state.config.storage_path))
+    monkeypatch.setenv("DATABASE_URL", "")
+    text = (
+        '---\nseries: ai\ndate: 2026-12-04\ntitle: "Who said what this week: AI"\nstandfirst: "Nvidia, again."\n---\n\n'
+        f':::quote episode={EPISODE_PATH} at=2:00 speaker="Scott Galloway"\n{GALLOWAY_LINE}\n:::\n'
+    )
+    result = CliRunner().invoke(cli_module.main, ["edition", "publish", "-"], input=text)
+    assert result.exit_code == 0, result.output
+    assert app_state.edition_service.get("ai", "2026-12-04")["status"] == "published"

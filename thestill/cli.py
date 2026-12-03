@@ -4653,7 +4653,10 @@ def _read_edition(ctx, path):
     from .core.editions import EditionFormatError, parse_edition
 
     try:
-        return parse_edition(Path(path).read_text(encoding="utf-8"))
+        # "-" reads stdin, so prod can take a file from the laptop:
+        # ... | sudo docker exec -i thestill thestill edition publish -
+        text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+        return parse_edition(text)
     except EditionFormatError as exc:
         click.echo(f"❌ {path}: {exc}", err=True)
         ctx.exit(1)
@@ -4682,7 +4685,7 @@ def edition_group():
 
 
 @edition_group.command("check")
-@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.argument("path", type=click.Path(exists=True, dir_okay=False, allow_dash=True))
 @click.pass_context
 @require_config
 @log_command
@@ -4699,7 +4702,7 @@ def edition_check(ctx, path):
 
 
 @edition_group.command("publish")
-@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.argument("path", type=click.Path(exists=True, dir_okay=False, allow_dash=True))
 @click.option("--dry-run", is_flag=True, help="Check only (the same as `edition check`).")
 @click.pass_context
 @require_config
