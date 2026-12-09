@@ -27,7 +27,7 @@ from typing import Dict, Optional
 import psycopg
 from structlog import get_logger
 
-from ..utils.postgres_ext import as_str, connect
+from ..utils.postgres_ext import PgConnection, as_str, connect
 from .legacy_claim_repository import LegacyClaimRepository, LegacyClaimResult
 
 logger = get_logger(__name__)
@@ -40,7 +40,7 @@ class PostgresLegacyClaimRepository(LegacyClaimRepository):
         self.dsn = dsn
 
     @staticmethod
-    def _lock_local_user_id(conn: psycopg.Connection, local_email: str) -> Optional[str]:
+    def _lock_local_user_id(conn: PgConnection, local_email: str) -> Optional[str]:
         row = conn.execute(
             "SELECT id FROM users WHERE email = %s FOR UPDATE",
             (local_email,),
@@ -48,7 +48,7 @@ class PostgresLegacyClaimRepository(LegacyClaimRepository):
         return as_str(row["id"]) if row else None
 
     @staticmethod
-    def _counts(conn: psycopg.Connection, user_id: str) -> Dict[str, int]:
+    def _counts(conn: PgConnection, user_id: str) -> Dict[str, int]:
         def one(sql: str) -> int:
             return conn.execute(sql, (user_id,)).fetchone()["n"]
 

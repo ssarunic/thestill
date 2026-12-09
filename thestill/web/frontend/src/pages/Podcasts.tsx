@@ -160,7 +160,7 @@ export default function Podcasts() {
       {/* Grid */}
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[...Array(6)].map((_, i) => (
+          {Array.from({ length: 6 }, (_, i) => i).map((i) => (
             <div key={i} className="animate-pulse bg-white rounded-lg border border-gray-200 p-6">
               <div className="flex gap-4">
                 <div className="w-16 h-16 bg-gray-200 rounded-lg" />

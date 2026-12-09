@@ -168,7 +168,7 @@ export function useInvalidateEpisodesWhenRefreshSettles(
     }
     if (wasPending.current) {
       wasPending.current = false
-      queryClient.invalidateQueries({ queryKey: ['podcasts', podcastSlug, 'episodes'] })
+      void queryClient.invalidateQueries({ queryKey: ['podcasts', podcastSlug, 'episodes'] })
     }
   }, [refreshPending, podcastSlug, queryClient])
 }
@@ -189,8 +189,8 @@ export function useFollowPodcast() {
     mutationFn: ({ podcastSlug, source }: { podcastSlug: string; source?: FollowSource }) =>
       followPodcast(podcastSlug, source),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['podcasts'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -210,7 +210,7 @@ export function useCreateOrRotateMcpToken() {
   return useMutation({
     mutationFn: (scopes: McpTokenScope[]) => createOrRotateMcpToken(scopes),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['mcp-token'] })
+      void queryClient.invalidateQueries({ queryKey: ['mcp-token'] })
     },
   })
 }
@@ -220,7 +220,7 @@ export function useRevokeMcpToken() {
   return useMutation({
     mutationFn: () => revokeMcpToken(),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['mcp-token'] })
+      void queryClient.invalidateQueries({ queryKey: ['mcp-token'] })
     },
   })
 }
@@ -251,7 +251,7 @@ export function useDisconnectOAuthGrant() {
   return useMutation({
     mutationFn: (grantId: string) => disconnectOAuthGrant(grantId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['oauth-grants'] })
+      void queryClient.invalidateQueries({ queryKey: ['oauth-grants'] })
     },
   })
 }
@@ -262,8 +262,8 @@ export function useUnfollowPodcast() {
     mutationFn: (podcastSlug: string) => unfollowPodcast(podcastSlug),
     onSuccess: () => {
       // Invalidate podcasts list to refresh the UI
-      queryClient.invalidateQueries({ queryKey: ['podcasts'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -465,24 +465,24 @@ export function useEpisodeLiveRefresh({
 
     if (prev.hasTranscript !== episode.has_transcript) {
       // Prefix key — also covers the spec #38 word-timestamp sidecar.
-      queryClient.invalidateQueries({ queryKey: transcriptKey })
+      void queryClient.invalidateQueries({ queryKey: transcriptKey })
     }
     if (prev.hasSummary !== episode.has_summary) {
       // Prefix key — every cached language variant, not just the active one
       // (the full key is [..., 'summary', lang]).
-      queryClient.invalidateQueries({ queryKey: summaryKey })
+      void queryClient.invalidateQueries({ queryKey: summaryKey })
     }
     if (prev.state !== episode.state || prev.hasSummary !== episode.has_summary) {
       // Spec #114 — a quote is public only once the episode has a summary
       // and its speakers are resolved, so the shareable set grows with both.
-      queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug, 'quote-shares'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug, 'quote-shares'] })
     }
     if (prev.state !== episode.state) {
-      queryClient.invalidateQueries({ queryKey: ['episodes', episode.id, 'entities'] })
-      queryClient.invalidateQueries({ queryKey: ['episodes', episode.id, 'related'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', episode.id, 'entities'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', episode.id, 'related'] })
       // Re-arm the task poll if it went quiet while work was queued elsewhere
       // (CLI, scheduler, another client).
-      queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks', episode.id] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks', episode.id] })
     }
   }, [episode, podcastSlug, episodeSlug, queryClient, transcriptKey, summaryKey])
 
@@ -535,7 +535,7 @@ export function useEpisodeLiveRefresh({
         setTimeout(() => {
           timers.delete(slot)
           attempts.set(slot, (attempts.get(slot) ?? 0) + 1)
-          queryClient.invalidateQueries({ queryKey: artifact.key })
+          void queryClient.invalidateQueries({ queryKey: artifact.key })
           // Re-run this effect once the attempt has actually been made, so a
           // still-unavailable response can schedule the next one.
           bumpAttemptTick((tick: number) => tick + 1)
@@ -618,12 +618,12 @@ export function useStartRefresh() {
     mutationFn: (request: RefreshRequest = {}) => startRefresh(request),
     onSuccess: () => {
       // Start polling the status
-      queryClient.invalidateQueries({ queryKey: ['commands', 'refresh', 'status'] })
+      void queryClient.invalidateQueries({ queryKey: ['commands', 'refresh', 'status'] })
     },
     onSettled: () => {
       // When refresh completes, invalidate dashboard data to show new episodes
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['podcasts'] })
     },
   })
 }
@@ -637,9 +637,9 @@ export function useQueuePipelineTask(podcastSlug: string, episodeSlug: string) {
       queuePipelineTask(stage, { podcast_slug: podcastSlug, episode_slug: episodeSlug }),
     onSuccess: () => {
       // Invalidate episode data to refresh state
-      queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug] })
       // Also invalidate episode tasks
-      queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks'] })
     },
   })
 }
@@ -847,17 +847,17 @@ export function useEntityBranchRefresh(
       if (target === 'transcript' || target === 'summary') {
         // Prefix key — covers the words query and every summary language.
         if (podcastSlug && episodeSlug) {
-          queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug, target] })
+          void queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug, target] })
         }
         continue
       }
       // Prefix key — covers every minConfidence / limit variant, including
       // the NowPlayingSheet's entities observer.
-      queryClient.invalidateQueries({ queryKey: ['episodes', episodeId, target] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', episodeId, target] })
       // Spec #114 — resolved entities are what make a quote public: the
       // transcript's share icons follow them.
       if (target === 'entities' && podcastSlug && episodeSlug) {
-        queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug, 'quote-shares'] })
+        void queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug, 'quote-shares'] })
       }
     }
   }, [episodeId, tasks, queryClient, podcastSlug, episodeSlug])
@@ -895,9 +895,9 @@ export function useBulkProcess() {
     mutationFn: (episodeIds: string[]) => bulkProcessEpisodes(episodeIds),
     onSuccess: () => {
       // Invalidate all episode-related queries to refresh states
-      queryClient.invalidateQueries({ queryKey: ['episodes'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['podcasts'] })
     },
   })
 }
@@ -921,9 +921,9 @@ export function useRetryDLQTask() {
     mutationFn: (taskId: string) => retryDLQTask(taskId),
     onSuccess: () => {
       // Invalidate DLQ and episode data
-      queryClient.invalidateQueries({ queryKey: ['dlq'] })
-      queryClient.invalidateQueries({ queryKey: ['episodes'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['dlq'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -935,7 +935,7 @@ export function useSkipDLQTask() {
     mutationFn: (taskId: string) => skipDLQTask(taskId),
     onSuccess: () => {
       // Invalidate DLQ data
-      queryClient.invalidateQueries({ queryKey: ['dlq'] })
+      void queryClient.invalidateQueries({ queryKey: ['dlq'] })
     },
   })
 }
@@ -947,9 +947,9 @@ export function useRetryAllDLQTasks() {
     mutationFn: (taskIds?: string[]) => retryAllDLQTasks(taskIds),
     onSuccess: () => {
       // Invalidate DLQ and episode data
-      queryClient.invalidateQueries({ queryKey: ['dlq'] })
-      queryClient.invalidateQueries({ queryKey: ['episodes'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['dlq'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -1001,7 +1001,7 @@ export function useBumpQueueTask() {
     mutationFn: (taskId: string) => bumpQueueTask(taskId),
     onSuccess: () => {
       // Invalidate queue data to refresh task order
-      queryClient.invalidateQueries({ queryKey: ['queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
     },
   })
 }
@@ -1013,7 +1013,7 @@ export function useCancelQueueTask() {
     mutationFn: (taskId: string) => cancelQueueTask(taskId),
     onSuccess: () => {
       // Invalidate queue data to refresh task list
-      queryClient.invalidateQueries({ queryKey: ['queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
     },
   })
 }
@@ -1029,9 +1029,9 @@ export function useRetryFailedEpisode() {
     mutationFn: (episodeId: string) => retryFailedEpisode(episodeId),
     onSuccess: () => {
       // Invalidate episode and failure data
-      queryClient.invalidateQueries({ queryKey: ['episodes'] })
-      queryClient.invalidateQueries({ queryKey: ['dlq'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes'] })
+      void queryClient.invalidateQueries({ queryKey: ['dlq'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -1044,7 +1044,7 @@ export function useReprocessEpisode(episodeId: string | null | undefined) {
     mutationFn: (request: EpisodeReprocessRequest) => reprocessEpisode(episodeId!, request),
     onSuccess: () => {
       // Restarts the task poll, which then tracks the run stage by stage.
-      queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks', episodeId] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks', episodeId] })
     },
   })
 }
@@ -1065,9 +1065,9 @@ export function useRunPipeline(podcastSlug: string, episodeSlug: string) {
       } as RunPipelineRequest),
     onSuccess: () => {
       // Invalidate episode data to refresh state
-      queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug] })
       // Also invalidate episode tasks
-      queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes', 'tasks'] })
     },
   })
 }
@@ -1079,8 +1079,8 @@ export function useCancelPipeline() {
     mutationFn: (episodeId: string) => cancelPipeline(episodeId),
     onSuccess: () => {
       // Invalidate episode and task data
-      queryClient.invalidateQueries({ queryKey: ['episodes'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -1108,8 +1108,8 @@ export function useNarrateBriefing() {
       // Refresh the briefing detail so the new variant appears in the
       // ``narrations`` list, and the targeted narration query so the
       // reader picks up the new markdown if it was already cached.
-      queryClient.invalidateQueries({ queryKey: ['briefings', briefingId] })
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({ queryKey: ['briefings', briefingId] })
+      void queryClient.invalidateQueries({
         queryKey: ['narrations', data.narration_id],
       })
     },
@@ -1229,7 +1229,7 @@ function useMarkInboxRead() {
       // ``marked: false`` means nothing changed server-side (no inbox row,
       // or the row already left unread) — skip the refetch churn.
       if (data.marked) {
-        queryClient.invalidateQueries({ queryKey: ['inbox'] })
+        void queryClient.invalidateQueries({ queryKey: ['inbox'] })
       }
     },
   })
@@ -1247,7 +1247,7 @@ export function useInboxEntry(episodeId: string | null | undefined) {
 }
 
 function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
-  queryClient.invalidateQueries({ queryKey: ['inbox'] })
+  void queryClient.invalidateQueries({ queryKey: ['inbox'] })
 }
 
 // Spec #88 — "Send to my inbox". The episode query is refreshed too: a send
@@ -1258,7 +1258,7 @@ export function useSendToInbox() {
     mutationFn: (episodeId: string) => sendToInbox(episodeId),
     onSuccess: () => {
       invalidateInbox(queryClient)
-      queryClient.invalidateQueries({ queryKey: ['episodes'] })
+      void queryClient.invalidateQueries({ queryKey: ['episodes'] })
     },
   })
 }
@@ -1335,7 +1335,7 @@ export function useGenerateBriefingNow() {
     mutationFn: () => getLatestBriefing(true),
     onSuccess: (data) => {
       queryClient.setQueryData(['briefings', 'latest'], data)
-      queryClient.invalidateQueries({ queryKey: ['briefings', 'infinite'] })
+      void queryClient.invalidateQueries({ queryKey: ['briefings', 'infinite'] })
     },
   })
 }
@@ -1381,8 +1381,8 @@ export function useMarkBriefingListened() {
   return useMutation({
     mutationFn: (briefingId: string) => markBriefingListened(briefingId),
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['briefings', 'latest'] })
-      queryClient.invalidateQueries({ queryKey: ['briefings', data.id] })
+      void queryClient.invalidateQueries({ queryKey: ['briefings', 'latest'] })
+      void queryClient.invalidateQueries({ queryKey: ['briefings', data.id] })
     },
   })
 }

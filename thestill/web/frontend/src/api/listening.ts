@@ -1,3 +1,4 @@
+import { readJson } from './http'
 // Spec #90 — listening progress transport. The one seam the player's
 // persistence layer and the Continue listening strip talk to; tests mock
 // this module rather than `fetch`.
@@ -28,7 +29,8 @@ export async function putListening(
     })
     if (response.status === 404) return { kind: 'not_found' }
     if (!response.ok) return { kind: 'failed' }
-    const json = await response.json()
+    // `listening` may be absent on older servers.
+    const json = await readJson<Omit<ProgressAck, 'listening'> & { listening?: ProgressAck['listening'] }>(response)
     return {
       kind: 'ok',
       ack: { accepted: json.accepted, completed: json.completed, listening: json.listening ?? null },
@@ -41,7 +43,7 @@ export async function putListening(
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { credentials: 'include', signal })
   if (!response.ok) throw new Error(`API error: ${response.status} ${response.statusText}`)
-  return response.json()
+  return readJson(response)
 }
 
 export async function getListening(episodeId: string): Promise<ListeningSummary | null> {

@@ -85,7 +85,7 @@ export default function Login() {
   // Already signed in, or single-user mode: nothing to do here.
   useEffect(() => {
     if (!isLoading && (isAuthenticated || !isMultiUser)) {
-      navigate(next ?? '/', { replace: true })
+      void navigate(next ?? '/', { replace: true })
     }
   }, [isAuthenticated, isLoading, isMultiUser, navigate, next])
 

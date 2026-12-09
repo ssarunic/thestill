@@ -169,7 +169,7 @@ export default function SummaryViewer({
   if (isLoading) {
     return (
       <div className="space-y-6 min-h-[300px]">
-        {[...Array(4)].map((_, i) => (
+        {Array.from({ length: 4 }, (_, i) => i).map((i) => (
           <div key={i} className="animate-pulse">
             <div className="h-5 bg-gray-200 rounded w-1/3 mb-3" />
             <div className="space-y-2">

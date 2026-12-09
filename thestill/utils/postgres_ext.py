@@ -33,13 +33,18 @@ lifecycle is deliberately out of this first slice.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, TypeAlias
 
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
+
+# What ``connect`` returns: rows come back as ``dict[str, Any]``. Annotate
+# with this, not bare ``psycopg.Connection`` (whose rows are tuples), or
+# every ``row["column"]`` reads as a type error.
+PgConnection: TypeAlias = "psycopg.Connection[DictRow]"
 
 
-def connect(dsn: str, *, vector: bool = False) -> psycopg.Connection:
+def connect(dsn: str, *, vector: bool = False) -> PgConnection:
     """Open a psycopg connection with dict rows.
 
     Returns the connection object itself so callers use it as a context

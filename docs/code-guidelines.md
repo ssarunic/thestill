@@ -13,15 +13,16 @@ Thestill is an automated podcast transcription and summarization pipeline built 
 ### Development Tools
 
 ```bash
-# Linting — ruff is the only linter gated in CI
-ruff check thestill/
+# Linting — gated in CI (ANN401 is gated by the type ratchet instead)
+ruff check thestill/ --ignore ANN401
 
 # Formatting (local-only; format the files you touched)
 black thestill/ tests/
 isort thestill/ tests/
 
-# Type Checking (local-only)
-mypy thestill/
+# Type checking — gated in CI: strict mypy + ruff ANN401 against typing-baseline.json
+python scripts/type_ratchet.py            # make typecheck
+python scripts/type_ratchet.py --update   # make typecheck-baseline, after fixing errors
 
 # Linting (local-only)
 pylint thestill/
@@ -40,7 +41,9 @@ The Makefile is the canonical interface for these tools:
 - `make test-unit` / `make test-integration` — scoped suites with coverage
 - `make test-e2e` — browser E2E (`node tests/e2e/web/test_web_auth.cjs`; requires a running server)
 - `make docs-check` — doc-drift suite (`tests/docs/`): cross-checks docs against code identifiers
-- `make lint` — ruff + pylint + mypy
+- `make lint` — ruff + pylint
+- `make typecheck` — strict mypy + ruff `ANN401`, gated against `typing-baseline.json` (see [Type Safety](#type-safety))
+- `make typecheck-baseline` — shrink `typing-baseline.json` after fixing type errors
 - `make format` — black + isort over `thestill/` and `tests/`
 - `make check` — format → lint → typecheck → test
 - `make run-mcp` — run the MCP server
@@ -51,66 +54,9 @@ The Makefile is the canonical interface for these tools:
 
 Tool configuration lives in `pyproject.toml`; pylint additionally reads the `.pylintrc` that already exists at the repo root (py-version 3.12, message disables, naming rules).
 
-**pyproject.toml**:
+`pyproject.toml` is the single source for `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.pylint.main]` and `[tool.ruff]`; read it there rather than from a copy here. Line length is 120 for black, isort, pylint and ruff.
 
-```toml
-[tool.black]
-line-length = 120
-target-version = ['py39', 'py310', 'py311']
-include = '\.pyi?$'
-
-[tool.isort]
-profile = "black"
-line_length = 120
-multi_line_output = 3
-
-[tool.mypy]
-python_version = "3.9"  # note: lags the 3.11 floor in requires-python
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = false
-ignore_missing_imports = true
-no_strict_optional = true
-exclude = [
-    "tests/",
-    "data/",
-    ".venv/",
-]
-
-[tool.pylint.main]
-max-line-length = 120
-disable = [
-    "C0114",  # missing-module-docstring
-    "C0115",  # missing-class-docstring
-    "C0116",  # missing-function-docstring
-    "R0913",  # too-many-arguments
-    "R0914",  # too-many-locals
-    "R0801",  # duplicate-code
-    "W0212",  # protected-access
-]
-ignore-paths = [
-    "^tests/.*$",
-    "^data/.*$",
-    "^\\.venv/.*$",
-]
-
-[tool.ruff]
-# Minimal ruff configuration: forbid print() and tz-naive datetimes.
-exclude = ["tests/", "data/", ".venv/"]
-
-[tool.ruff.lint]
-select = [
-    "T201",    # print() found
-    "DTZ001",  # datetime(...) without tzinfo
-    "DTZ002",  # datetime.today() (naive local)
-    "DTZ003",  # datetime.utcnow()
-    "DTZ004",  # datetime.utcfromtimestamp()
-    "DTZ005",  # datetime.now() without tz
-    "DTZ006",  # datetime.fromtimestamp() without tz
-]
-```
-
-CI gates only ruff (`uv run ruff check thestill/`) — the T201 print ban and the DTZ tz-naive datetime ban (spec #42). black, isort, pylint, and mypy are local-only checks run via `make`.
+CI gates ruff (`ruff check thestill/ --ignore ANN401`: the T201 print ban, the DTZ tz-naive datetime ban from spec #42, and PGH003) and the type ratchet (`scripts/type_ratchet.py`). black, isort and pylint are local-only checks run via `make`.
 
 ## Naming Conventions
 
@@ -261,7 +207,7 @@ Private functions may use single-line docstrings or skip docstrings if the code 
 
 ### Type Hints
 
-Always use type hints for function signatures:
+Always use type hints for function signatures (strict mypy requires them):
 
 ```python
 def get_new_episodes(
@@ -270,6 +216,26 @@ def get_new_episodes(
 ) -> List[tuple[Podcast, List[Episode]]]:
     """Check all feeds for new episodes"""
 ```
+
+### Type Safety
+
+Typing is set once, in config, for the whole codebase, and CI enforces it:
+
+- **mypy `strict = true`** with the Pydantic plugin (`[tool.mypy]`). No per-file relaxations. A library without type information is listed by name under `[[tool.mypy.overrides]]`; there is no global `ignore_missing_imports`, because that silently types every unknown import as `Any`.
+- **No `Any` in signatures** (ruff `ANN401`). Use a precise type, a `TypeVar`, a `Protocol`, `object` (accepts anything, permits nothing), or a Pydantic model where data crosses an I/O boundary. `*args: Any, **kwargs: Any` on pass-through wrappers is allowed.
+- **Every `# type: ignore` names its code** (`ignore-without-code`, ruff `PGH003`), and an ignore that stops being needed is an error (`warn_unused_ignores`).
+- **Pydantic at the HTTP boundary.** A JSON route declares a response model (a return annotation naming a model, or `response_model=`), not `-> dict`. `tests/integration/web/test_api_response_models.py` enforces it; routes that predate the rule are in `tests/integration/web/untyped_api_routes.json`, which may only shrink.
+
+**The ratchet.** About 2,300 errors predate strict mode. They are recorded in `typing-baseline.json`, keyed by file, error code and message (not line number, so editing a file does not shift them). `scripts/type_ratchet.py` fails CI when:
+
+- an error appears that the baseline does not hold: fix it (do not add it to the baseline);
+- a baselined error has been fixed: run `make typecheck-baseline` and commit the smaller file, so the fix cannot silently regress.
+
+`--update` refuses to record new errors. `--allow-new` exists for the rare case a reviewer agrees an error cannot be fixed now; say why in the PR.
+
+When you touch a file, fix its baselined errors if it is cheap. Prefer fixing a root cause (one wrong annotation on a shared helper) over annotating every caller: typing `utils.postgres_ext.connect` as `PgConnection` cleared some 250 errors at once.
+
+**Frontend (TypeScript).** `tsconfig.json` is `strict` with `noImplicitOverride`. ESLint runs type-aware rules on `src/` (tests excluded): `no-unsafe-*` (an `any` from `response.json()` or `JSON.parse` must not spread) and `no-floating-promises` / `no-misused-promises`. Read API bodies with `readJson<T>()` / `readErrorBody()` from `src/api/http.ts`, never `response.json()` directly. Mark a deliberate fire-and-forget call with `void`. Pre-existing hits are in `eslint-suppressions.json`; ESLint fails on any hit beyond it and on any suppression that no longer matches, so after fixing some run `npx eslint . --prune-suppressions`.
 
 ## Functions and Classes
 

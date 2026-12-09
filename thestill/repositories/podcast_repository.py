@@ -975,3 +975,18 @@ class EpisodeRepository(ABC):
             Number of episode rows updated.
         """
         pass
+
+    @abstractmethod
+    def update_episode_image_urls(self, updates: List[Tuple[str, Optional[str]]]) -> int:
+        """Set ``image_url`` on existing episodes (``(episode_id, url)`` pairs)
+        in one transaction. Returns the number of rows updated."""
+
+
+class PodcastEpisodeRepository(PodcastRepository, EpisodeRepository, ABC):
+    """Both interfaces, as every backend implements them.
+
+    Annotate with this, not ``PodcastRepository``, wherever code calls the
+    episode half (``get_episodes_by_ids``, ``get_all_episodes``...): with the
+    podcast half alone those calls only work because the object passed in
+    happens to have them, which the type checker cannot see.
+    """

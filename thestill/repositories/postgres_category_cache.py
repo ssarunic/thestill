@@ -37,6 +37,7 @@ from typing import Dict, Optional, Tuple
 import psycopg
 
 from ..utils.podcast_categories import normalize_category_name
+from ..utils.postgres_ext import PgConnection
 
 # ``(top_norm, sub_norm | None) -> category id`` and its inverse, which holds
 # the *display* names rather than the normalized keys.
@@ -47,7 +48,7 @@ IdToPair = Dict[int, Tuple[Optional[str], Optional[str]]]
 class CategoryCacheMixin:
     """Lazy per-instance cache of the ``categories`` taxonomy."""
 
-    def _ensure_category_cache(self, conn: psycopg.Connection) -> None:
+    def _ensure_category_cache(self, conn: PgConnection) -> None:
         """Load the categories table into per-instance dicts on first use.
 
         An empty table yields empty caches — every lookup then resolves to
@@ -76,7 +77,7 @@ class CategoryCacheMixin:
         self._cat_pair_to_id = cat_pair_to_id
         self._cat_cache_loaded = True
 
-    def _category_maps(self, conn: psycopg.Connection) -> Tuple[PairToId, IdToPair]:
+    def _category_maps(self, conn: PgConnection) -> Tuple[PairToId, IdToPair]:
         """Return ``(pair→id, id→pair)``, filling the cache on first use.
 
         Keys of ``pair→id`` are normalized via ``normalize_category_name``;

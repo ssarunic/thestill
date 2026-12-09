@@ -346,7 +346,7 @@ export default function Inbox() {
 
       {isLoading ? (
         <ListGroup>
-          {[...Array(4)].map((_, i) => (
+          {Array.from({ length: 4 }, (_, i) => i).map((i) => (
             <li key={i} className="animate-pulse h-20" />
           ))}
         </ListGroup>

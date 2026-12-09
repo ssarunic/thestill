@@ -1,7 +1,7 @@
 // Spec #110 — the transcript editor's API calls (/api/episodes/{id}/transcript/edits,
 // ``transcript.edit`` permission). The transcript itself comes from
 // ``getEpisodeTranscript``; these carry the op log and writes.
-import { fetchJson, queryString } from './http'
+import { fetchJson, queryString, readErrorBody, readJson } from './http'
 import type {
   TranscriptEditOpInput,
   TranscriptEditorState,
@@ -48,7 +48,7 @@ async function editorFetch<T>(url: string, init?: RequestInit): Promise<T> {
     headers: init?.body ? { 'Content-Type': 'application/json', ...init.headers } : init?.headers,
   })
   if (!response.ok) {
-    const body = await response.json().catch(() => null)
+    const body = await readErrorBody(response)
     const detail = body && typeof body === 'object' ? (body as { detail?: unknown }).detail : null
     const refusal =
       detail && typeof detail === 'object' && 'error' in (detail as object)
@@ -57,7 +57,7 @@ async function editorFetch<T>(url: string, init?: RequestInit): Promise<T> {
     const message = refusal?.message ?? (typeof detail === 'string' ? detail : `Request failed (${response.status})`)
     throw new TranscriptEditError(response.status, refusal, message)
   }
-  return response.json()
+  return readJson(response)
 }
 
 export const getTranscriptEditorState = (episodeId: string) =>

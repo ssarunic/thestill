@@ -131,7 +131,7 @@ export default function Episode() {
   // Filter and tab changes keep the fragment, so the linked quote stays pinned.
   const setParams = (next: URLSearchParams) => {
     const search = next.toString()
-    navigate({ search: search ? `?${search}` : '', hash: location.hash }, { replace: true })
+    void navigate({ search: search ? `?${search}` : '', hash: location.hash }, { replace: true })
   }
   const setSpeaker = (slug: string | null) => {
     const nextParams = new URLSearchParams(params)

@@ -15,7 +15,7 @@
 import os
 import re
 from pathlib import Path
-from typing import Dict, Optional
+from typing import TYPE_CHECKING, Dict, Optional
 
 import structlog
 from dotenv import load_dotenv
@@ -25,6 +25,9 @@ from pydantic.config import ConfigDict
 from .file_storage import FileStorage, make_storage
 from .path_manager import PathManager
 from .redirect_uris import is_loopback_uri
+
+if TYPE_CHECKING:
+    from ..core.queue_manager import TaskStage
 
 logger = structlog.get_logger(__name__)
 
@@ -173,7 +176,7 @@ def is_queue_auto_heal_enabled() -> bool:
     return _env_bool("QUEUE_AUTO_HEAL", True)
 
 
-def get_stale_timeout_seconds_per_stage() -> Dict["TaskStage", float]:  # noqa: F821
+def get_stale_timeout_seconds_per_stage() -> Dict["TaskStage", float]:
     """Per-stage window after which a ``processing`` row is presumed orphaned.
 
     At least the stage's handler watchdog plus a margin wherever a watchdog
@@ -254,7 +257,7 @@ def get_circuit_cooldown_seconds() -> int:
 # per-stage; ``None`` disables the watchdog for a stage. ``QUEUE_STAGE_WATCHDOG_
 # SECONDS`` overrides the base for every stage (0 = disable everywhere).
 # ---------------------------------------------------------------------------
-def get_stage_watchdog_seconds() -> Dict["TaskStage", Optional[float]]:  # noqa: F821
+def get_stage_watchdog_seconds() -> Dict["TaskStage", Optional[float]]:
     """Resolve the per-stage handler watchdog timeout (seconds).
 
     Built-in defaults are sized well above any legitimate handler runtime so
@@ -693,7 +696,7 @@ class Config(BaseModel):
         # Use PathManager to ensure all directories exist
         self.path_manager.ensure_directories_exist()
 
-    def get_parallel_jobs_per_stage(self) -> Dict["TaskStage", int]:  # noqa: F821
+    def get_parallel_jobs_per_stage(self) -> Dict["TaskStage", int]:
         """
         Resolve per-stage worker capacity.
 

@@ -12,18 +12,18 @@ interface State {
 // Without a boundary a render error unmounts the whole tree and leaves a
 // blank screen. This keeps something on screen and offers a way out.
 export default class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null }
+  override state: State = { error: null }
 
   static getDerivedStateFromError(error: Error): State {
     return { error }
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  override componentDidCatch(error: Error, info: ErrorInfo) {
     if (isChunkLoadError(error) && reloadForStaleChunk()) return
     console.error('Unhandled render error', error, info.componentStack)
   }
 
-  render() {
+  override render() {
     if (!this.state.error) return this.props.children
 
     const stale = isChunkLoadError(this.state.error)

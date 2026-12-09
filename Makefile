@@ -1,4 +1,4 @@
-.PHONY: help install install-dev test test-fast test-coverage docs-check lint format typecheck check clean clean-all run-mcp corpus-backfill rebuild-entity-pages
+.PHONY: help install install-dev test test-fast test-coverage docs-check lint format typecheck typecheck-baseline check clean clean-all run-mcp corpus-backfill rebuild-entity-pages
 
 # Default target
 .DEFAULT_GOAL := help
@@ -45,13 +45,11 @@ test-coverage: ## Run tests and open HTML coverage report
 	@echo "$(GREEN)Opening coverage report...$(RESET)"
 	open reports/coverage/index.html || xdg-open reports/coverage/index.html
 
-lint: ## Run all linters (ruff + pylint + mypy)
+lint: ## Run linters (ruff + pylint); `make typecheck` runs the type gate
 	@echo "$(CYAN)Running ruff...$(RESET)"
-	./venv/bin/ruff check thestill/
+	./venv/bin/ruff check thestill/ --ignore ANN401
 	@echo "$(CYAN)Running pylint...$(RESET)"
 	./venv/bin/pylint thestill/
-	@echo "$(CYAN)Running mypy...$(RESET)"
-	./venv/bin/mypy thestill/
 
 format: ## Format code with black and isort
 	@echo "$(CYAN)Running black...$(RESET)"
@@ -59,8 +57,11 @@ format: ## Format code with black and isort
 	@echo "$(CYAN)Running isort...$(RESET)"
 	./venv/bin/isort thestill/ tests/
 
-typecheck: ## Run type checking with mypy
-	./venv/bin/mypy thestill/
+typecheck: ## Strict mypy + ruff Any-ban, gated against typing-baseline.json (as CI runs it)
+	./venv/bin/python scripts/type_ratchet.py
+
+typecheck-baseline: ## Shrink typing-baseline.json after fixing type errors (refuses to add new ones)
+	./venv/bin/python scripts/type_ratchet.py --update
 
 check: ## Run all checks (format, lint, test) - use before committing
 	@echo "$(YELLOW)Running all checks...$(RESET)"

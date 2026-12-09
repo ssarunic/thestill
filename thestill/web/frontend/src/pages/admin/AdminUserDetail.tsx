@@ -26,7 +26,7 @@ function AdminUserDetail({ userId }: { userId: string }) {
   const backToList = (event: React.MouseEvent) => {
     if ((window.history.state?.idx ?? 0) > 0) {
       event.preventDefault()
-      navigate(-1)
+      void navigate(-1)
     }
   }
   const back = (

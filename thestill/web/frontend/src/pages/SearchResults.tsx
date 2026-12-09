@@ -371,7 +371,7 @@ function MomentRow({ result }: { result: SearchResult }) {
       )
       return
     }
-    navigate(
+    void navigate(
       `/podcasts/${result.podcast_slug}/episodes/${result.episode_slug}?t=${seconds}`,
     )
   }

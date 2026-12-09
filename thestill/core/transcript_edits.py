@@ -336,6 +336,9 @@ class _Replayer:
         self.labels: List[Optional[str]] = [self.label_for(s) for s in self.segments]
         self.label_names: Dict[str, Optional[str]] = {}
         self.label_entities: Dict[str, Optional[str]] = {}
+        # The rows that applied without conflict; filled by the edit service
+        # when it replays a log to validate the next op.
+        self.applied_rows: List[TranscriptEdit] = []
         by_label: Dict[str, List[Optional[str]]] = defaultdict(list)
         for segment, label in zip(self.segments, self.labels):
             if not label:

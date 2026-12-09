@@ -103,10 +103,10 @@ export default function TopPodcasts() {
       // only once the show is really followed.
       await followPodcast(podcast.rss_url, 'top_podcasts')
       setAdding((prev) => ({ ...prev, [key]: 'done' }))
-      queryClient.invalidateQueries({ queryKey: ['podcasts'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       // The chart's cached is_following / podcast_slug are stale now too.
-      queryClient.invalidateQueries({ queryKey: ['top-podcasts'] })
+      void queryClient.invalidateQueries({ queryKey: ['top-podcasts'] })
     } catch (err) {
       setAdding((prev) => ({ ...prev, [key]: 'error' }))
       const reason = err instanceof Error ? err.message : 'Failed to follow'
@@ -120,7 +120,7 @@ export default function TopPodcasts() {
     const state: ArtworkHintState = { artworkHint: podcast.image_url }
     // Fast path: chart entry already linked to a local ``podcasts`` row.
     if (podcast.podcast_slug) {
-      navigate(`/podcasts/${podcast.podcast_slug}`, { state })
+      void navigate(`/podcasts/${podcast.podcast_slug}`, { state })
       return
     }
 
@@ -129,7 +129,7 @@ export default function TopPodcasts() {
     setResolving((prev) => ({ ...prev, [key]: true }))
     try {
       const res = await resolvePodcast({ url: podcast.rss_url })
-      navigate(`/podcasts/${res.podcast_slug}`, { state })
+      void navigate(`/podcasts/${res.podcast_slug}`, { state })
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to open podcast'
       showToast(message, 'error')

@@ -77,6 +77,7 @@ import type {
   FollowSource,
 } from './types'
 
+import { readErrorBody, readJson } from './http'
 import { ApiStatusError, apiErrorMessage, redirectIfAccountDisabled } from './errors'
 import type { DriftOutcomeBody } from '../drift/report'
 
@@ -87,11 +88,11 @@ async function fetchApi<T>(endpoint: string): Promise<T> {
     credentials: 'include',
   })
   if (!response.ok) {
-    const body = await response.json().catch(() => null)
+    const body = await readErrorBody(response)
     redirectIfAccountDisabled(body)
     throw new Error(body ? apiErrorMessage(body, response.status) : `API error: ${response.status} ${response.statusText}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 // Dashboard API
@@ -139,7 +140,7 @@ export async function getTopPodcasts(
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 export async function getPodcast(podcastSlug: string): Promise<PodcastDetailResponse> {
@@ -163,12 +164,12 @@ export async function resolvePodcast(
   })
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // Follow a podcast; ``source`` labels the spec #95 ``follow`` usage event.
@@ -180,7 +181,7 @@ export async function followPodcast(podcastSlug: string, source?: FollowSource):
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     throw new Error(apiErrorMessage(error, response.status))
   }
 }
@@ -209,7 +210,7 @@ export async function unfollowPodcast(podcastSlug: string): Promise<void> {
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     throw new Error(apiErrorMessage(error, response.status))
   }
 }
@@ -261,7 +262,7 @@ export async function getEpisodeTranscriptWords(
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 // Commands API
@@ -275,11 +276,11 @@ export async function startRefresh(request: RefreshRequest = {}): Promise<Refres
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     throw new Error(apiErrorMessage(error, response.status))
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 export async function getRefreshStatus(): Promise<RefreshTaskStatus> {
@@ -298,14 +299,14 @@ export async function addPodcast(request: AddPodcastRequest): Promise<AddPodcast
   })
 
   if (!response.ok) {
-    const error = await response.json().catch(() => null)
+    const error = await readErrorBody(response)
     redirectIfAccountDisabled(error)
     // Keep the status: a 409 means another add is still running, which
     // ``followPodcast`` waits out instead of failing the click.
     throw new ApiStatusError(apiErrorMessage(error, response.status), response.status)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // With the ``task_id`` the add POST returned, this add's own status; without
@@ -329,13 +330,13 @@ export async function queuePipelineTask(
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     // Handle various error formats from FastAPI
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 export async function getEpisodeTasks(episodeId: string): Promise<EpisodeTasksResponse> {
@@ -375,12 +376,12 @@ export async function bulkProcessEpisodes(episodeIds: string[]): Promise<BulkPro
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // ============================================================================
@@ -400,12 +401,12 @@ export async function retryDLQTask(taskId: string): Promise<DLQActionResponse> {
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 export async function skipDLQTask(taskId: string): Promise<DLQActionResponse> {
@@ -414,12 +415,12 @@ export async function skipDLQTask(taskId: string): Promise<DLQActionResponse> {
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 export async function retryAllDLQTasks(taskIds?: string[]): Promise<DLQBulkRetryResponse> {
@@ -432,12 +433,12 @@ export async function retryAllDLQTasks(taskIds?: string[]): Promise<DLQBulkRetry
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // ============================================================================
@@ -455,12 +456,12 @@ export async function bumpQueueTask(taskId: string): Promise<BumpTaskResponse> {
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 export async function cancelQueueTask(taskId: string): Promise<CancelTaskResponse> {
@@ -470,12 +471,12 @@ export async function cancelQueueTask(taskId: string): Promise<CancelTaskRespons
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // ============================================================================
@@ -488,12 +489,12 @@ export async function retryFailedEpisode(episodeId: string): Promise<EpisodeRetr
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 export async function reprocessEpisode(
@@ -509,12 +510,12 @@ export async function reprocessEpisode(
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // ============================================================================
@@ -531,12 +532,12 @@ export async function runPipeline(request: RunPipelineRequest): Promise<RunPipel
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 export async function cancelPipeline(episodeId: string): Promise<CancelPipelineResponse> {
@@ -545,12 +546,12 @@ export async function cancelPipeline(episodeId: string): Promise<CancelPipelineR
   })
 
   if (!response.ok) {
-    const error = await response.json()
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // ============================================================================
@@ -568,11 +569,11 @@ export async function narrateBriefing(
     body: JSON.stringify(request),
   })
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
-  return response.json()
+  return readJson(response)
 }
 
 export async function getNarration(narrationId: string): Promise<NarrationDetail> {
@@ -607,7 +608,7 @@ export async function quickSearch(
   if (!response.ok) {
     throw new Error(`Search error: ${response.status} ${response.statusText}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 // Full corpus search — used by the /search results page (Phase 4.2).
@@ -637,7 +638,7 @@ export async function corpusSearch(
   if (!response.ok) {
     throw new Error(`Search error: ${response.status} ${response.statusText}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 
@@ -722,7 +723,7 @@ export async function markInboxRead(
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 export async function setInboxState(
@@ -739,12 +740,12 @@ export async function setInboxState(
   })
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // Spec #88 — the caller's row for one episode (null when never delivered).
@@ -761,11 +762,11 @@ export async function sendToInbox(episodeId: string): Promise<SendToInboxRespons
     credentials: 'include',
   })
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
-  return response.json()
+  return readJson(response)
 }
 
 // Spec #88 "Arriving soon".
@@ -805,7 +806,7 @@ export async function getLatestBriefing(force = false): Promise<LatestBriefingRe
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 export async function getBriefings(
@@ -837,12 +838,12 @@ export async function markBriefingListened(briefingId: string): Promise<Briefing
   })
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // Spec #95 — record the first time the owner opened a briefing. Idempotent
@@ -855,7 +856,7 @@ export async function markBriefingOpened(briefingId: string): Promise<BriefingRe
   if (!response.ok) {
     throw new Error(`API error: ${response.status}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 // Briefing schedule (spec #50). ``getBriefingSchedule`` 404s when the user
@@ -878,12 +879,12 @@ export async function putBriefingSchedule(
   })
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // ============================================================================
@@ -901,12 +902,12 @@ export async function importEpisode(request: ImportRequest): Promise<ImportRespo
   })
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     const message = apiErrorMessage(error, response.status)
     throw new Error(message)
   }
 
-  return response.json()
+  return readJson(response)
 }
 
 // Remote MCP connector (spec #78 Phase 2) — the caller's own token.
@@ -923,10 +924,10 @@ export async function createOrRotateMcpToken(scopes: McpTokenScope[]): Promise<M
     body: JSON.stringify({ scopes }),
   })
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     throw new Error(apiErrorMessage(error, response.status))
   }
-  return response.json()
+  return readJson(response)
 }
 
 export async function revokeMcpToken(): Promise<void> {
@@ -935,7 +936,7 @@ export async function revokeMcpToken(): Promise<void> {
     credentials: 'include',
   })
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     throw new Error(apiErrorMessage(error, response.status))
   }
 }
@@ -950,10 +951,10 @@ async function sendApi<T>(method: 'POST' | 'DELETE', endpoint: string, body?: un
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
+    const error = await readErrorBody(response)
     throw new Error(apiErrorMessage(error, response.status))
   }
-  return (response.status === 204 ? undefined : await response.json()) as T
+  return (response.status === 204 ? undefined : await readJson<T>(response)) as T
 }
 
 // null when the request expired or was already decided (404); anything
@@ -962,11 +963,11 @@ export async function getOAuthPending(requestId: string): Promise<OAuthPendingRe
   const response = await fetch(`${API_BASE}/oauth/pending/${encodeURIComponent(requestId)}`, { credentials: 'include' })
   if (response.status === 404) return null
   if (!response.ok) {
-    const body = await response.json().catch(() => null)
+    const body = await readErrorBody(response)
     redirectIfAccountDisabled(body)
     throw new Error(body ? apiErrorMessage(body, response.status) : `API error: ${response.status}`)
   }
-  return response.json()
+  return readJson(response)
 }
 
 export async function approveOAuthPending(requestId: string, scopes: McpTokenScope[]): Promise<OAuthDecisionResponse> {
@@ -1005,7 +1006,7 @@ export async function reportQuote(body: QuoteReportBody): Promise<{ id: string; 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  const payload = await response.json().catch(() => null)
+  const payload = await readErrorBody(response)
   if (!response.ok) {
     redirectIfAccountDisabled(payload)
     const error = (payload as { error?: unknown } | null)?.error

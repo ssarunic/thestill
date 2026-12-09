@@ -129,7 +129,7 @@ export default function TranscriptViewer({ content, isLoading, available, episod
   if (isLoading) {
     return (
       <div className="space-y-4 min-h-[300px]">
-        {[...Array(10)].map((_, i) => (
+        {Array.from({ length: 10 }, (_, i) => i).map((i) => (
           <div key={i} className="animate-pulse">
             <div className="h-4 bg-gray-200 rounded w-1/4 mb-2" />
             <div className="h-4 bg-gray-200 rounded w-full mb-1" />

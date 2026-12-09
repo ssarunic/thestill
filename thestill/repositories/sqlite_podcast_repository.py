@@ -57,7 +57,7 @@ from ..models.podcast import (
 from ..utils.datetime_utils import ensure_utc, now_utc
 from ..utils.podcast_categories import APPLE_GENRE_IDS, APPLE_PODCAST_TAXONOMY, normalize_category_name
 from ..utils.slug import generate_slug
-from .podcast_repository import EpisodeRepository, PodcastRepository, RefreshOnOpenState
+from .podcast_repository import PodcastEpisodeRepository, RefreshOnOpenState
 
 
 def _iso_to_utc(value: Optional[str]) -> Optional[datetime]:
@@ -191,7 +191,7 @@ def _row_opt_dt(row: sqlite3.Row, key: str) -> Optional[datetime]:
     return datetime.fromisoformat(value) if value else None
 
 
-class SqlitePodcastRepository(PodcastRepository, EpisodeRepository):
+class SqlitePodcastRepository(PodcastEpisodeRepository):
     """
     SQLite-based podcast repository.
 

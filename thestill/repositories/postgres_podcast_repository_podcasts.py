@@ -68,7 +68,7 @@ from ..core.refresh_failure import (
 from ..models.podcast import Episode, FailureType, Podcast
 from ..utils.datetime_utils import ensure_utc, now_utc
 from ..utils.podcast_categories import normalize_category_name
-from ..utils.postgres_ext import as_str, connect
+from ..utils.postgres_ext import PgConnection, as_str, connect
 from ..utils.slug import generate_slug
 from .podcast_repository import RefreshOnOpenState
 from .postgres_category_cache import CategoryCacheMixin
@@ -233,7 +233,7 @@ class PodcastsMixin(CategoryCacheMixin):
     # ------------------------------------------------------------------
 
     @contextmanager
-    def _get_connection(self) -> Iterator[psycopg.Connection]:
+    def _get_connection(self) -> Iterator[PgConnection]:
         """Per-operation psycopg connection with dict rows.
 
         ``with connect(dsn) as conn`` commits on clean exit and rolls back
@@ -243,7 +243,7 @@ class PodcastsMixin(CategoryCacheMixin):
             yield conn
 
     @contextmanager
-    def transaction(self) -> Iterator[psycopg.Connection]:
+    def transaction(self) -> Iterator[PgConnection]:
         """Explicit transaction context manager.
 
         psycopg3 opens an implicit transaction on first statement and the
@@ -260,7 +260,7 @@ class PodcastsMixin(CategoryCacheMixin):
     # ------------------------------------------------------------------
 
     def _resolve_category_strings_to_id(
-        self, top: Optional[str], sub: Optional[str], conn: Optional[psycopg.Connection] = None
+        self, top: Optional[str], sub: Optional[str], conn: Optional[PgConnection] = None
     ) -> Optional[int]:
         """Return the most-specific category FK id matching the inputs.
 
@@ -288,7 +288,7 @@ class PodcastsMixin(CategoryCacheMixin):
         return sub_id if sub_id is not None else top_id
 
     def _resolve_category_id_to_pair(
-        self, cat_id: Optional[int], conn: Optional[psycopg.Connection] = None
+        self, cat_id: Optional[int], conn: Optional[PgConnection] = None
     ) -> Tuple[Optional[str], Optional[str]]:
         """Return (top_name, sub_name) for a category FK id; both None if unknown."""
         if cat_id is None:
@@ -507,7 +507,7 @@ class PodcastsMixin(CategoryCacheMixin):
             podcast = self._row_to_podcast_no_episodes(row, conn)
         return podcast, known
 
-    def _row_to_podcast_no_episodes(self, row: dict, conn: psycopg.Connection) -> Podcast:
+    def _row_to_podcast_no_episodes(self, row: dict, conn: PgConnection) -> Podcast:
         """Shared refresh-loader row mapping (episodes deliberately empty)."""
         primary_top, primary_sub = self._resolve_category_id_to_pair(row["primary_category_id"], conn)
         secondary_top, secondary_sub = self._resolve_category_id_to_pair(row["secondary_category_id"], conn)
@@ -579,7 +579,7 @@ class PodcastsMixin(CategoryCacheMixin):
             return [row["name"] for row in rows]
 
     @staticmethod
-    def _backfill_chart_urls(conn: psycopg.Connection, podcast_id: Optional[str] = None) -> None:
+    def _backfill_chart_urls(conn: PgConnection, podcast_id: Optional[str] = None) -> None:
         """Copy ``apple_url``/``youtube_url`` from ``top_podcasts`` onto
         ``podcasts`` rows sharing the same ``rss_url`` (spec #73 follow-up).
 
@@ -1608,7 +1608,7 @@ class PodcastsMixin(CategoryCacheMixin):
     # Row mapping helpers
     # ------------------------------------------------------------------
 
-    def _row_to_podcast(self, row: dict, conn: psycopg.Connection) -> Podcast:
+    def _row_to_podcast(self, row: dict, conn: PgConnection) -> Podcast:
         """Convert database row to Podcast model with episodes."""
         try:
             # Fetch episodes for this podcast. SQLite's ``ORDER BY pub_date

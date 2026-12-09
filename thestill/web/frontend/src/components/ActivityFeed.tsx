@@ -113,7 +113,7 @@ export default function ActivityFeed({
   if (isLoading) {
     return (
       <ListGroup>
-        {[...Array(5)].map((_, i) => (
+        {Array.from({ length: 5 }, (_, i) => i).map((i) => (
           <li key={i} className="animate-pulse flex gap-3 px-4 py-3">
             <div className="w-12 h-12 bg-gray-200 rounded-md" />
             <div className="flex-1 space-y-2">

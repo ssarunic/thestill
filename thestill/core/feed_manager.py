@@ -25,7 +25,7 @@ import feedparser
 from structlog import get_logger
 
 from ..models.podcast import AlternateEnclosure, Episode, Podcast
-from ..repositories.podcast_repository import PodcastRepository
+from ..repositories.podcast_repository import PodcastEpisodeRepository
 from ..utils.datetime_utils import ensure_utc, now_utc, parse_struct_time_utc
 from ..utils.duration import parse_duration
 from ..utils.path_manager import PathManager
@@ -94,7 +94,7 @@ class PodcastFeedManager:
 
     def __init__(
         self,
-        podcast_repository: PodcastRepository,
+        podcast_repository: PodcastEpisodeRepository,
         path_manager: PathManager,
         max_workers: int = 1,
         max_per_host: int = 2,
@@ -112,7 +112,7 @@ class PodcastFeedManager:
                 hammering shared podcast hosts (Megaphone, Libsyn, Transistor) when
                 many feeds live on the same CDN. Only consulted when max_workers>1.
         """
-        self.repository: PodcastRepository = podcast_repository
+        self.repository: PodcastEpisodeRepository = podcast_repository
         self.path_manager: PathManager = path_manager
         self.storage_path: Path = Path(path_manager.storage_path)
         self.storage_path.mkdir(exist_ok=True)
