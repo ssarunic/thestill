@@ -23,7 +23,7 @@ is funnelled here. See spec #42 for the incident that motivated this.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Optional, Sequence
 
 
 def now_utc() -> datetime:
@@ -47,7 +47,7 @@ def ensure_utc(value: Optional[datetime]) -> Optional[datetime]:
     return value
 
 
-def parse_struct_time_utc_or_none(date_tuple: Any) -> Optional[datetime]:
+def parse_struct_time_utc_or_none(date_tuple: Optional[Sequence[int]]) -> Optional[datetime]:
     """Parse a feedparser date tuple to a tz-aware UTC datetime, or ``None``.
 
     feedparser normalises ``published_parsed`` to GMT, so the struct_time is
@@ -63,15 +63,14 @@ def parse_struct_time_utc_or_none(date_tuple: Any) -> Optional[datetime]:
     """
     if date_tuple:
         try:
-            # mypy can't tell the unpack won't also bind tzinfo; the ignore is
-            # for that false positive, not a real ambiguity.
-            return datetime(*date_tuple[:6], tzinfo=timezone.utc)  # type: ignore[misc]
+            year, month, day, hour, minute, second = date_tuple[:6]
+            return datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
         except (TypeError, ValueError):
             pass
     return None
 
 
-def parse_struct_time_utc(date_tuple: Any) -> datetime:
+def parse_struct_time_utc(date_tuple: Optional[Sequence[int]]) -> datetime:
     """Like ``parse_struct_time_utc_or_none`` but falls back to the current
     UTC time. Only for internal bookkeeping (external-id fallback, discovery
     compare); never store the fallback as an episode's ``pub_date``."""

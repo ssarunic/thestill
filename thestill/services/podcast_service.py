@@ -37,7 +37,7 @@ from ..models.annotated_transcript import AnnotatedTranscript, WordSpan
 from ..models.podcast import Episode, Podcast
 from ..models.transcript import Segment as RawSegment
 from ..models.transcript import Word
-from ..repositories.podcast_repository import EpisodeRepository, PodcastRepository
+from ..repositories.podcast_repository import EpisodeRepository, PodcastEpisodeRepository
 from ..utils.duration import format_duration
 from ..utils.file_storage import FileStorage
 from ..utils.language_config import normalize_language_code
@@ -302,7 +302,7 @@ class PodcastService:
     def __init__(
         self,
         storage_path: Union[str, Path],
-        podcast_repository: PodcastRepository,
+        podcast_repository: PodcastEpisodeRepository,
         path_manager: PathManager,
         file_storage: FileStorage,
         access: AccessGuard = NULL_GUARD,
@@ -328,7 +328,7 @@ class PodcastService:
         self._transcript_edits = transcript_edits
         self.storage_path: Path = Path(storage_path) if isinstance(storage_path, str) else storage_path
         self.path_manager: PathManager = path_manager
-        self.repository: PodcastRepository = podcast_repository
+        self.repository: PodcastEpisodeRepository = podcast_repository
         self.file_storage: FileStorage = file_storage
         self._summary_translation_locks: dict[str, threading.Lock] = {}
         self._summary_translation_locks_guard = threading.Lock()

@@ -26,7 +26,7 @@ from structlog import get_logger
 
 from ..models.briefing import Briefing
 from ..models.podcast import Episode, Podcast
-from ..repositories.podcast_repository import PodcastRepository
+from ..repositories.podcast_repository import PodcastEpisodeRepository
 from ..utils.path_manager import PathManager
 from .briefing_script_generator import BriefingScriptGenerator
 
@@ -43,7 +43,7 @@ class BriefingRenderer:
     def __init__(
         self,
         script_generator: BriefingScriptGenerator,
-        podcast_repository: PodcastRepository,
+        podcast_repository: PodcastEpisodeRepository,
         path_manager: PathManager,
     ) -> None:
         self._generator = script_generator

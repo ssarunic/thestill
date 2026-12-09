@@ -154,7 +154,7 @@ export default function Episodes() {
       {/* Episodes list */}
       {isLoading ? (
         <div className="space-y-4">
-          {[...Array(6)].map((_, i) => (
+          {Array.from({ length: 6 }, (_, i) => i).map((i) => (
             <div key={i} className="animate-pulse bg-white rounded-lg border border-gray-200 p-4">
               <div className="flex items-start gap-3">
                 <div className="w-4 h-4 bg-gray-200 rounded" />

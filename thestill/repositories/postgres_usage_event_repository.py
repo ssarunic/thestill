@@ -22,7 +22,7 @@ from typing import Dict, Optional, Sequence, Tuple
 
 import psycopg
 
-from ..utils.postgres_ext import as_str, connect
+from ..utils.postgres_ext import PgConnection, as_str, connect
 from .usage_event_repository import (
     COUNTED_SQL,
     PRUNE_KEEP_KINDS,
@@ -33,12 +33,12 @@ from .usage_event_repository import (
 )
 
 
-def lock_usage(conn: psycopg.Connection, user_id: str, lock_group: str) -> None:
+def lock_usage(conn: PgConnection, user_id: str, lock_group: str) -> None:
     """Per-(user, group) transaction lock; taken before any podcast lock."""
     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (usage_lock_key(user_id, lock_group),))
 
 
-def count_usage(conn: psycopg.Connection, user_id: str, kind: str, since: datetime) -> Tuple[int, Optional[datetime]]:
+def count_usage(conn: PgConnection, user_id: str, kind: str, since: datetime) -> Tuple[int, Optional[datetime]]:
     row = conn.execute(
         f"SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM usage_events"
         f" WHERE user_id = %s AND kind = %s AND {COUNTED_SQL} AND created_at >= %s",
@@ -47,7 +47,7 @@ def count_usage(conn: psycopg.Connection, user_id: str, kind: str, since: dateti
     return row["n"], row["oldest"]
 
 
-def insert_usage(conn: psycopg.Connection, user_id: str, records: Sequence[UsageRecord], now: datetime) -> list[str]:
+def insert_usage(conn: PgConnection, user_id: str, records: Sequence[UsageRecord], now: datetime) -> list[str]:
     ids = []
     for rec in records:
         event_id = str(uuid.uuid4())

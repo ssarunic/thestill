@@ -161,10 +161,10 @@ function AddPodcastModalContent({ onClose }: Pick<AddPodcastModalProps, 'onClose
           return next
         })
         // Refresh the user's followed-list view now that the row exists.
-        queryClient.invalidateQueries({ queryKey: ['podcasts'] })
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+        void queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+        void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
         // The chart's cached is_following / podcast_slug are stale now too.
-        queryClient.invalidateQueries({ queryKey: ['top-podcasts'] })
+        void queryClient.invalidateQueries({ queryKey: ['top-podcasts'] })
         // A pasted link is a single intent, so we are done. The chart list
         // stays open: following several shows in a row is the point of it.
         if (closeOnSuccess) onClose()
@@ -211,7 +211,7 @@ function AddPodcastModalContent({ onClose }: Pick<AddPodcastModalProps, 'onClose
 
   const handleChangeRegion = useCallback(() => {
     onClose()
-    navigate('/settings')
+    void navigate('/settings')
   }, [navigate, onClose])
 
   const showList = parsed.kind !== 'url'

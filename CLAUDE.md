@@ -144,9 +144,17 @@ thestill server                     # Start on localhost:8000
 ```bash
 make test          # Run tests with coverage
 make format        # black + isort
-make lint          # pylint + mypy
+make lint          # ruff + pylint
+make typecheck     # strict mypy + ruff Any-ban vs typing-baseline.json (CI gate)
+make typecheck-baseline   # after fixing type errors: shrink the baseline
 make check         # All checks
 ```
+
+Typing is strict everywhere and CI-gated by a ratchet: new code must add no
+type errors, and fixing a baselined one means running `make typecheck-baseline`.
+No `Any` in signatures; JSON API routes declare a Pydantic response model. In
+the frontend, read API bodies with `readJson`/`readErrorBody` (`src/api/http.ts`).
+See "Type Safety" in [docs/code-guidelines.md](docs/code-guidelines.md).
 
 ## File Structure
 

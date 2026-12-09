@@ -20,9 +20,12 @@ across all endpoints, reducing code duplication (DRY principle).
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, NoReturn, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, NoReturn, Optional
 
 from fastapi import HTTPException
+
+if TYPE_CHECKING:
+    from fastapi import Request, Response
 
 
 def api_response(data: Dict[str, Any], status: str = "ok") -> Dict[str, Any]:

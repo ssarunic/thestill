@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, ReactNode 
 import { safeNextPath } from '../utils/safeNext'
 import { resetAnalytics } from '../analytics/client'
 import { apiErrorMessage } from '../api/errors'
+import { readErrorBody, readJson } from '../api/http'
 
 // User type matching backend model
 export interface User {
@@ -142,12 +143,12 @@ export function AuthProvider({
       body: JSON.stringify(fields),
     })
     if (!response.ok) {
-      const body = await response.json().catch(() => null)
+      const body = await readErrorBody(response)
       throw new Error(body ? apiErrorMessage(body, response.status) : `Failed to update ${what} (${response.status})`)
     }
-    const body = await response.json()
+    const body = await readJson<{ user?: User } | null>(response)
     if (body?.user) {
-      setUser(body.user as User)
+      setUser(body.user)
     }
   }, [])
 

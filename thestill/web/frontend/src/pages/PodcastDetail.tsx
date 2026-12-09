@@ -184,7 +184,7 @@ export default function PodcastDetail() {
                     unfollow(podcastSlug!, {
                       onSuccess: () => {
                         showToast(`Unfollowed ${podcast.title}`, 'success')
-                        navigate('/podcasts')
+                        void navigate('/podcasts')
                       },
                       onError: (error) => {
                         showToast(`Failed to unfollow: ${error.message}`, 'error')
@@ -276,7 +276,7 @@ export default function PodcastDetail() {
           //      saw a stale snapshot. The next 5s refetch will land the
           //      real list.
           <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
+            {Array.from({ length: 5 }, (_, i) => i).map((i) => (
               <div key={i} className="animate-pulse bg-surface rounded-lg border border-hairline p-4">
                 <div className="flex gap-4">
                   <div className="w-10 h-10 bg-gray-200 rounded-full" />

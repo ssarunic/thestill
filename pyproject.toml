@@ -115,6 +115,13 @@ dev = [
     "mypy>=1.7.0",
     "pylint>=3.0.0",
     "ruff>=0.1.0",
+    # Type stubs for strict mypy (see [tool.mypy]); without them every use
+    # of these libraries is typed Any.
+    "types-requests>=2.31",
+    "types-defusedxml>=0.7",
+    "types-jsonschema>=4.20",
+    "types-protobuf>=4.24",
+    "types-Authlib>=1.3",
     "jiwer>=3.0.0",
     # Spec #35 — S3 storage backend contract tests use moto's in-process
     # S3 mock. boto3 is pulled in here (not just in [s3]) so the contract
@@ -293,17 +300,62 @@ ensure_newline_before_comments = true
 skip_glob = ["data/*", ".venv/*"]
 
 [tool.mypy]
-python_version = "3.9"
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = false
-ignore_missing_imports = true
-no_strict_optional = true
+# Strict everywhere, set once here rather than file by file. Errors that
+# predate this config are recorded in typing-baseline.json and gated by
+# scripts/type_ratchet.py: CI fails on any new one, and on a fixed one
+# until the baseline is regenerated, so the count only goes down.
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+# An import mypy cannot see is typed Any, which turns off checking at every
+# use of it without a word. Keep that visible: list such modules below, by
+# name, rather than ignoring missing imports globally.
+ignore_missing_imports = false
+enable_error_code = [
+    "ignore-without-code",   # every type: ignore names the error it hides
+    "redundant-expr",
+    "truthy-bool",
+    "possibly-undefined",
+]
 exclude = [
     "tests/",
     "data/",
     ".venv/",
 ]
+
+# Libraries that ship no type information, and the optional extras
+# ([entities], [search], [local-transcription]) that CI's typecheck
+# environment does not install. Imports from these are typed Any: wrap them
+# in a typed function at the point of use rather than letting Any spread.
+[[tool.mypy.overrides]]
+module = [
+    "boto3", "boto3.*", "botocore", "botocore.*",
+    "dalston_sdk", "dalston_sdk.*",
+    "feedparser", "feedparser.*",
+    "gliner", "gliner.*",
+    "huggingface_hub", "huggingface_hub.*",
+    "nemo", "nemo.*",
+    "pandas", "pandas.*",
+    "pgvector", "pgvector.*",
+    "pyannote", "pyannote.*",
+    "pydub", "pydub.*",
+    "refined", "refined.*",
+    "requests_toolbelt", "requests_toolbelt.*",
+    "scipy", "scipy.*",
+    "sentence_transformers", "sentence_transformers.*",
+    "sklearn", "sklearn.*",
+    "sqlite_vec",
+    "torch", "torch.*",
+    "transformers", "transformers.*",
+    "whisper", "whisperx",
+    "yt_dlp", "yt_dlp.*",
+]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 [tool.pylint.main]
 max-line-length = 120
@@ -336,7 +388,7 @@ addopts = [
 ]
 
 [tool.ruff]
-# Minimal ruff configuration: forbid print() and tz-naive datetimes.
+# Forbid print(), tz-naive datetimes, and Any in signatures.
 exclude = ["tests/", "data/", ".venv/"]
 
 [tool.ruff.lint]
@@ -352,4 +404,14 @@ select = [
     "DTZ004",  # datetime.utcfromtimestamp()
     "DTZ005",  # datetime.now() without tz
     "DTZ006",  # datetime.fromtimestamp() without tz
+    # Type safety (see [tool.mypy]). An Any in a signature switches off
+    # checking for every caller; use a precise type, a TypeVar, a Protocol,
+    # ``object`` (accepts anything, permits nothing), or a Pydantic model
+    # at an I/O boundary. Pre-existing hits are in typing-baseline.json.
+    "ANN401",  # Any as an argument or return type
+    "PGH003",  # bare ``# type: ignore`` without an error code
 ]
+
+[tool.ruff.lint.flake8-annotations]
+# ``*args: Any, **kwargs: Any`` on pass-through wrappers is fine.
+allow-star-arg-any = true

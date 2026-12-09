@@ -67,7 +67,7 @@ from ..models.podcast import (
 )
 from ..utils.datetime_utils import ensure_utc, now_utc
 from ..utils.podcast_categories import normalize_category_name
-from ..utils.postgres_ext import as_str, connect
+from ..utils.postgres_ext import PgConnection, as_str, connect
 from ..utils.slug import generate_slug
 from .postgres_category_cache import CategoryCacheMixin
 
@@ -703,7 +703,7 @@ class EpisodesMixin(CategoryCacheMixin):
     # Internal save paths
     # ------------------------------------------------------------------
 
-    def _save_episode_idempotent(self, conn: psycopg.Connection, episode: Episode) -> Episode:
+    def _save_episode_idempotent(self, conn: PgConnection, episode: Episode) -> Episode:
         """
         Internal: Save episode with idempotent updated_at handling.
 
@@ -1422,7 +1422,7 @@ class EpisodesMixin(CategoryCacheMixin):
         """Convert database row to Episode model."""
         return _episode_from_row(row)
 
-    def _save_episode(self, conn: psycopg.Connection, podcast_id: str, episode: Episode, now: datetime):
+    def _save_episode(self, conn: PgConnection, podcast_id: str, episode: Episode, now: datetime):
         """Insert episode into database (destructive-save path)."""
         conn.execute(
             """

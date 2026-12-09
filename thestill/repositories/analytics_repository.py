@@ -21,6 +21,7 @@ single-user self-host with nothing to measure, so it gets
 
 from abc import ABC, abstractmethod
 from datetime import datetime
+from typing import NoReturn
 
 from ..models.analytics import (
     ActivationReport,
@@ -85,7 +86,7 @@ class UnavailableAnalyticsRepository(AnalyticsRepository):
 
     available = False
 
-    def _unavailable(self):
+    def _unavailable(self) -> NoReturn:
         raise AnalyticsUnavailableError("Product analytics needs the Postgres backend")
 
     def signups(self, window: AnalyticsWindow) -> SignupsReport:

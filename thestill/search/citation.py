@@ -30,7 +30,7 @@ from ..utils.url_generator import episode_links
 from .base import ResolvedHit
 
 if TYPE_CHECKING:
-    from ..repositories.podcast_repository import PodcastRepository
+    from ..repositories.podcast_repository import PodcastEpisodeRepository
 
 
 def build_citation_row(ctx: MentionContext, *, score: float = 1.0, base_url: str = "") -> CitationRow:
@@ -72,7 +72,9 @@ def build_citation_rows(contexts: Iterable[MentionContext], *, base_url: str = "
     return [build_citation_row(c, base_url=base_url) for c in contexts]
 
 
-def search_citations(hits: Sequence[ResolvedHit], *, repository: "PodcastRepository", base_url: str = "") -> List[dict]:
+def search_citations(
+    hits: Sequence[ResolvedHit], *, repository: "PodcastEpisodeRepository", base_url: str = ""
+) -> List[dict]:
     """``as_citation`` for each search hit, with the page and audio links.
 
     Hits carry ids, not slugs; one ``get_episodes_by_ids`` round-trip
