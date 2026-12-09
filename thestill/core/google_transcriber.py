@@ -1036,7 +1036,6 @@ class GoogleCloudTranscriber(Transcriber):
             Chunk result
         """
         # Create per-worker Google Cloud clients for thread safety
-        # Use _quiet=True to suppress duplicate initialization messages
         worker_transcriber = GoogleCloudTranscriber(
             credentials_path=self.credentials_path,
             project_id=self.project_id,
@@ -1047,7 +1046,6 @@ class GoogleCloudTranscriber(Transcriber):
             region=self.region,
             parallel_chunks=1,  # Workers don't spawn more workers
             path_manager=self.path_manager,
-            _quiet=True,
         )
 
         return worker_transcriber._transcribe_single_chunk(

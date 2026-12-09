@@ -23,6 +23,7 @@ import anyio
 from thestill.mcp import resources
 from thestill.mcp.identity import McpIdentity
 from thestill.models.podcast import Episode, Podcast
+from thestill.services.podcast_service import TranscriptResult
 
 STDIO = McpIdentity(user=None, is_admin=False, scopes=frozenset(), remote=False)
 
@@ -37,10 +38,11 @@ def _episode(external_id: str, pub_date):
     )
 
 
-def _read_resource(podcast: Podcast, episode: Episode):
+def _read_resource(podcast: Podcast, episode: Episode, transcript=None):
     """Build the resource handler over a stub PodcastService and return ``read_resource``."""
     captured = {}
     service = MagicMock()
+    service.get_transcript.return_value = transcript
     service.get_podcast.return_value = podcast
     service.get_podcasts.return_value = []
     service.get_episode.return_value = episode
@@ -79,3 +81,17 @@ class TestEpisodeIndexWithUndatedEpisodes:
         # Newest first, undated last: new=1, old=2, undated=3.
         assert result["episode_index"] == 2
         assert result["pub_date"] == "2026-01-01T00:00:00+00:00"
+
+
+class TestTranscriptResource:
+    def test_returns_the_transcript_text(self):
+        # The MCP layer puts the return value in TextResourceContents(text=...),
+        # which only accepts a str: returning the TranscriptResult tuple made
+        # every transcript resource read fail validation.
+        episode = _episode("ep", datetime(2026, 11, 1, tzinfo=timezone.utc))
+        podcast = Podcast(rss_url="https://example.com/feed.xml", title="Show", description="", episodes=[episode])
+        read = _read_resource(podcast, episode, transcript=TranscriptResult("Hello there.", None))
+
+        result = anyio.run(read, "thestill://podcasts/show/episodes/ep/transcript", STDIO)
+
+        assert result == "Hello there."
