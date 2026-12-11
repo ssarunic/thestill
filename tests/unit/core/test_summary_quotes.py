@@ -124,6 +124,9 @@ def test_verify_keeps_a_checked_quote_with_its_segment_speaker_and_time():
     assert [(q.text, q.speaker, q.segment_id, q.start_ms) for q in kept] == [
         ("Why break in when you can log in?", KURTZ, 11, 60_000)
     ]
+    # The bullet's citation id travels with the quote: the reader's summary
+    # puts the share button on that bullet (spec #114).
+    assert kept[0].cite_id == "c1"
 
 
 def test_verify_finds_words_the_citation_points_away_from():

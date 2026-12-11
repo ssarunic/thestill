@@ -12,7 +12,8 @@ const EVENT_PROPS: Record<string, readonly string[]> = {
   // can hide the operator (sign-in events are anonymous and cannot carry it).
   $set: [],
   $pageview: ['path_kind'],
-  share: ['kind'],
+  // `surface`: where a quote was shared from (transcript or summary, spec #114).
+  share: ['kind', 'surface'],
   entity_open: ['entity_type'],
   reader_tab: ['tab'],
   read_depth: ['tab', 'percent'],

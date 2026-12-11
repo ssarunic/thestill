@@ -437,6 +437,16 @@ quote's card with *Copy link* and, on phones, *Share…*. Turns without a
 public quote show nothing, so sharing makes nothing public that was not
 already. Any sentence the reader picks (Rule B) stays a Phase 4 decision.
 
+**Summary (signed in), as built (2026-12-11).** The same quotes are the
+summary's Best Quotes (spec #120), so each bullet that is one of them gets
+the same share icon after its timestamp, opening the same card dialog. The
+route returns each quote's bullet (`cite_id`, and `quote`, the words as
+the summary wrote them); the reader matches a bullet by its citation link,
+or, inside the quotes section, by its words when the bullet has none.
+Each quote marks one bullet. A bullet whose quote did not
+pass the check has no short link and shows no icon. The `share` event
+carries `surface` (`transcript` or `summary`).
+
 **Transcript (signed in), as first drafted.** Each turn's hover or long-press actions (next
 to `TimestampLink`) gain *Quote this*. It opens a bottom sheet with the
 turn's gated sentence block preselected, ± sentence toggles within the

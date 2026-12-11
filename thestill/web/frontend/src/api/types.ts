@@ -609,6 +609,11 @@ export interface QuoteShareItem {
   text: string
   start_seconds: number
   speaker: string
+  /** The quote's bullet in the summary: its citation id when it has one,
+   * and the words as the summary wrote them. They put the share button on
+   * that bullet. */
+  cite_id?: string | null
+  quote?: string
 }
 
 export interface ContentResponse {
