@@ -1,33 +1,72 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import Button, { CloseIcon } from './Button'
 import { useToast } from './Toast'
 import { track } from '../analytics/client'
 import type { QuoteShareItem } from '../api/types'
+import { trapTabKey } from '../utils/focusTrap'
 
 /**
  * Spec #114 — share a quote from the transcript or from the summary's Best
  * Quotes (`surface` says which, for the usage event). Shows the quote's card as
  * its link will preview, and copies the short link (or opens the phone's
  * share sheet). Only quotes that are already public reach here, so sharing
- * one makes nothing new public. Same shell as ConfirmDialog: click outside
- * or Escape closes, focus lands on the main action.
+ * one makes nothing new public. Click outside or Escape closes, focus lands
+ * on the main action.
+ *
+ * It is a modal over everything, wherever it is opened from:
+ * - portaled to <body>, so the transient rung (z-[70]) is not trapped in the
+ *   reader overlay's stacking context, under the mini player and video;
+ * - Escape is taken on the document in the capture phase, so it closes this
+ *   dialog and never the reader overlay behind it, wherever focus is;
+ * - Tab stays inside, and focus goes back to the share button on close.
  */
-export default function QuoteShareDialog({
-  share,
-  onClose,
-  surface = 'transcript',
-}: {
+interface QuoteShareDialogProps {
   share: QuoteShareItem | null
   onClose: () => void
   surface?: 'transcript' | 'summary'
+}
+
+export default function QuoteShareDialog({ share, onClose, surface = 'transcript' }: QuoteShareDialogProps) {
+  if (!share || typeof document === 'undefined') return null
+  return createPortal(<OpenQuoteShareDialog share={share} onClose={onClose} surface={surface} />, document.body)
+}
+
+function OpenQuoteShareDialog({
+  share,
+  onClose,
+  surface,
+}: {
+  share: QuoteShareItem
+  onClose: () => void
+  surface: 'transcript' | 'summary'
 }) {
   const { showToast } = useToast()
+  const panelRef = useRef<HTMLDivElement>(null)
   const primaryRef = useRef<HTMLButtonElement>(null)
   const canShare = typeof navigator !== 'undefined' && !!navigator.share
+
+  // Take focus on open and hand it back to the opener (the share button) on
+  // close, so a keyboard user is not dropped at the top of the page.
   useEffect(() => {
-    if (share) primaryRef.current?.focus()
-  }, [share])
-  if (!share) return null
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    primaryRef.current?.focus()
+    return () => opener?.focus()
+  }, [])
+
+  // Capture phase on the document: before the reader overlay's own Escape
+  // listener (spec #52), and whether or not focus is still in the dialog
+  // (a click on the card or the text leaves it on the panel or the body).
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    }
+    document.addEventListener('keydown', onKey, { capture: true })
+    return () => document.removeEventListener('keydown', onKey, { capture: true })
+  }, [onClose])
 
   const url = `${window.location.origin}/q/${share.id}`
   const copy = async () => {
@@ -53,22 +92,27 @@ export default function QuoteShareDialog({
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50"
-      onClick={onClose}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        // Escape closes this dialog only: the reader overlay around it
-        // (spec #52) closes on an Escape nobody has handled.
-        e.preventDefault()
+      // Portaled, but React events still bubble up the component tree: a
+      // click must not reach the transcript turn behind, nor a Tab the
+      // reader overlay's own focus trap.
+      onClick={(e) => {
         e.stopPropagation()
         onClose()
+      }}
+      onKeyDown={(e) => {
+        trapTabKey(e, panelRef.current)
+        e.stopPropagation()
       }}
       role="presentation"
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="quote-share-title"
-        className="bg-white rounded-xl shadow-xl max-w-lg w-full p-5"
+        // A click on the card or the text lands focus here, inside the trap.
+        tabIndex={-1}
+        className="bg-white rounded-xl shadow-xl max-w-lg w-full p-5 outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-3">

@@ -123,4 +123,65 @@ describe('sharing a quote from the transcript (spec #114, Rule A)', () => {
       document.removeEventListener('keydown', overlayEscape)
     }
   })
+
+  it('closes on Escape wherever focus is, and never the reader behind it', () => {
+    // A click on the card leaves focus on the body: the Escape then starts
+    // there, not inside the dialog.
+    const overlayClosed = vi.fn()
+    const overlayEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) overlayClosed()
+    }
+    document.addEventListener('keydown', overlayEscape)
+    try {
+      renderViewer(shares)
+      fireEvent.click(screen.getByRole('button', { name: 'Share a quote from Alice' }))
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(overlayClosed).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', overlayEscape)
+    }
+  })
+
+  it('is a modal over the page: outside the reader, Tab stays inside, focus goes back to the icon', () => {
+    const { container } = renderViewer(shares)
+    const icon = screen.getByRole('button', { name: 'Share a quote from Alice' })
+    icon.focus()
+    fireEvent.click(icon)
+
+    const dialog = screen.getByRole('dialog', { name: 'Share this quote' })
+    // On the body, not inside the reader overlay's stacking context.
+    expect(container.contains(dialog)).toBe(false)
+    const copy = screen.getByRole('button', { name: 'Copy link' })
+    const close = screen.getByRole('button', { name: 'Close' })
+    expect(copy).toHaveFocus()
+
+    // Tab from the last control wraps to the first; Shift+Tab goes back.
+    fireEvent.keyDown(copy, { key: 'Tab' })
+    expect(close).toHaveFocus()
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })
+    expect(copy).toHaveFocus()
+
+    fireEvent.click(close)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(icon).toHaveFocus()
+  })
+
+  it('keeps a click or a key in the dialog away from the transcript behind it', () => {
+    const onSeek = vi.fn()
+    render(
+      <ToastProvider>
+        <PlayerProvider>
+          <SegmentedTranscriptViewer transcript={transcript} quoteShares={shares} onSeekRequest={onSeek} />
+        </PlayerProvider>
+      </ToastProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Share a quote from Alice' }))
+    const dialog = screen.getByRole('dialog', { name: 'Share this quote' })
+    fireEvent.click(dialog.querySelector('img')!)
+    fireEvent.keyDown(dialog, { key: 'Enter' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(onSeek).not.toHaveBeenCalled()
+  })
 })
