@@ -122,6 +122,9 @@ class VerifiedQuote:
     end_ms: int
     #: How much of the quote was found, 0-1 (1.0 is verbatim).
     coverage: float
+    #: The bullet's citation id in the summary, when it has one: what ties
+    #: this quote back to its bullet (the reader's share button, spec #114).
+    cite_id: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -471,6 +474,7 @@ def verify_quotes(
                 start_ms=start_ms,
                 end_ms=int(round((segments[found.last].end + playback_offset_s) * 1000)),
                 coverage=round(found.coverage, 3),
+                cite_id=quote.cite_id,
             )
         )
     return kept, dropped

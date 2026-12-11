@@ -848,6 +848,7 @@ export default function EpisodeReader({
                   episodeId={episode?.id ?? null}
                   onSeek={handleSegmentSeek}
                   onShowInTranscript={jumpToTranscriptSegment}
+                  quoteShares={quoteShares}
                 />
               ) : (
                 <>

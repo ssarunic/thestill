@@ -504,8 +504,8 @@ def get_episode_quote_shares(
     Only quotes that are already public (spec #120: the public episode
     page's quotes, the summary's Best Quotes checked against the transcript
     and its speakers, and that read on their own), each with its short link
-    id and the transcript turn it comes from, so the reader can put a share
-    icon on that turn. Sharing one makes nothing public that was not
+    id, the transcript turn it comes from and its bullet in the summary, so
+    the reader can put a share icon on both. Sharing one makes nothing public that was not
     already. Empty where there are no public pages to share to.
     """
     result = state.repository.get_episode_by_slug(podcast_slug, episode_slug)
@@ -529,6 +529,10 @@ def get_episode_quote_shares(
             "text": card_text(item.quote.text) or item.quote.text,
             "start_seconds": item.quote.start_ms // 1000,
             "speaker": display_name(item.quote.speaker.name),
+            # The quote's bullet in the summary, for the share button there:
+            # its citation id when it has one, and the words as written.
+            "cite_id": item.quote.cite_id,
+            "quote": item.quote.text,
         }
         for item in found
         if item.share_id

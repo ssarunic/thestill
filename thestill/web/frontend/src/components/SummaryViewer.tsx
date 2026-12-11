@@ -1,15 +1,18 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { PluggableList } from 'unified'
-import type { EpisodeEntity, SummaryCitation } from '../api/types'
+import type { EpisodeEntity, QuoteShareItem, SummaryCitation } from '../api/types'
 import { parseCitationId } from '../utils/citationHref'
 import { escapeListItemLeadingNumbers } from '../utils/summaryMarkdown'
 import { useIsSmUp } from '../hooks/useMediaQuery'
 import { buildEntityTermIndex } from './episode-entities/entityTerms'
 import { rehypeEntityMentions } from './episode-entities/rehypeEntityMentions'
 import SummaryEntityMention from './episode-entities/SummaryEntityMention'
+import { ShareIcon } from './Button'
+import QuoteShareDialog from './QuoteShareDialog'
+import { rehypeQuoteShares } from './rehypeQuoteShares'
 
 interface SummaryViewerProps {
   content: string
@@ -27,6 +30,10 @@ interface SummaryViewerProps {
   onSeek?: (seconds: number) => void
   // "Show in transcript" inside a summary peek: tab switch + scroll, no seek.
   onShowInTranscript?: (segmentId: number) => void
+  // Spec #114 — the episode's quotes that are already public, each with its
+  // short link. A Best Quotes bullet that is one of them gets a share
+  // button; absent or empty, the summary renders as before.
+  quoteShares?: QuoteShareItem[]
 }
 
 function stringProperty(value: unknown): string | undefined {
@@ -86,6 +93,7 @@ export default function SummaryViewer({
   episodeId = null,
   onSeek,
   onShowInTranscript,
+  quoteShares,
 }: SummaryViewerProps) {
   const citationById = useMemo(() => {
     const out = new Map<string, SummaryCitation>()
@@ -105,16 +113,45 @@ export default function SummaryViewer({
     for (const e of entities ?? []) out.set(e.entity.id, e)
     return out
   }, [entities])
+  const shareById = useMemo(() => {
+    const out = new Map<string, QuoteShareItem>()
+    for (const share of quoteShares ?? []) out.set(share.id, share)
+    return out
+  }, [quoteShares])
+  const [sharing, setSharing] = useState<QuoteShareItem | null>(null)
   const rehypePlugins = useMemo<PluggableList>(() => {
-    if (!entities?.length) return []
-    const index = buildEntityTermIndex(entities)
-    return index.terms.length ? [[rehypeEntityMentions, index]] : []
-  }, [entities])
+    const plugins: PluggableList = []
+    if (quoteShares?.length) plugins.push([rehypeQuoteShares, quoteShares])
+    if (entities?.length) {
+      const index = buildEntityTermIndex(entities)
+      if (index.terms.length) plugins.push([rehypeEntityMentions, index])
+    }
+    return plugins
+  }, [entities, quoteShares])
   // Desktop hover card vs phone sheet — resolved once here, not per name.
   const isSmUp = useIsSmUp()
 
   const markdownComponents = useMemo<Components>(() => ({
     span({ node, children }) {
+      const shareId = stringProperty(node?.properties['data-quote-share'])
+      if (shareId) {
+        const share = shareById.get(shareId)
+        if (!share) return null
+        return (
+          <button
+            type="button"
+            onClick={() => setSharing(share)}
+            aria-label={`Share this quote from ${share.speaker}`}
+            title="Share this quote"
+            data-testid={`summary-quote-share-${share.id}`}
+            className="not-prose ml-1.5 inline-flex h-6 w-6 translate-y-1 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+          >
+            <span className="block h-4 w-4">
+              <ShareIcon />
+            </span>
+          </button>
+        )
+      }
       const entityId = stringProperty(node?.properties['data-entity-id'])
       if (!entityId) return <span>{children}</span>
       return (
@@ -164,7 +201,7 @@ export default function SummaryViewer({
         </a>
       )
     },
-  }), [citationById, onCite, entityById, episodeId, isSmUp, onSeek, onShowInTranscript])
+  }), [citationById, onCite, entityById, episodeId, isSmUp, onSeek, onShowInTranscript, shareById])
 
   if (isLoading) {
     return (
@@ -207,6 +244,7 @@ export default function SummaryViewer({
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={markdownComponents}>
         {markdown}
       </ReactMarkdown>
+      {sharing && <QuoteShareDialog share={sharing} surface="summary" onClose={() => setSharing(null)} />}
     </div>
   )
 }

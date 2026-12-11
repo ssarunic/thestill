@@ -399,6 +399,9 @@ def test_reader_gets_the_public_quotes_of_an_episode_with_their_turns(reader, an
         assert share["id"] == public[share["text"]]["share_id"]
     galloway = next(share for share in body if share["text"] == GALLOWAY_LINE)
     assert (galloway["segment_id"], galloway["start_seconds"], galloway["speaker"]) == (2, 120, "Scott Galloway")
+    # Its bullet in the summary, for the share button there: the bullet's
+    # citation id and the words as the summary wrote them.
+    assert (galloway["cite_id"], galloway["quote"]) == ("c1", GALLOWAY_LINE)
     # The sponsor read, the unnamed speaker and the hidden person offer nothing.
     assert len(body) == 2
 

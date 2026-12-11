@@ -5,13 +5,22 @@ import { track } from '../analytics/client'
 import type { QuoteShareItem } from '../api/types'
 
 /**
- * Spec #114 — share a quote from the transcript. Shows the quote's card as
+ * Spec #114 — share a quote from the transcript or from the summary's Best
+ * Quotes (`surface` says which, for the usage event). Shows the quote's card as
  * its link will preview, and copies the short link (or opens the phone's
  * share sheet). Only quotes that are already public reach here, so sharing
  * one makes nothing new public. Same shell as ConfirmDialog: click outside
  * or Escape closes, focus lands on the main action.
  */
-export default function QuoteShareDialog({ share, onClose }: { share: QuoteShareItem | null; onClose: () => void }) {
+export default function QuoteShareDialog({
+  share,
+  onClose,
+  surface = 'transcript',
+}: {
+  share: QuoteShareItem | null
+  onClose: () => void
+  surface?: 'transcript' | 'summary'
+}) {
   const { showToast } = useToast()
   const primaryRef = useRef<HTMLButtonElement>(null)
   const canShare = typeof navigator !== 'undefined' && !!navigator.share
@@ -24,7 +33,7 @@ export default function QuoteShareDialog({ share, onClose }: { share: QuoteShare
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url)
-      track('share', { kind: 'quote' }) // spec #95 usage event: the kind, never the URL
+      track('share', { kind: 'quote', surface }) // spec #95 usage event: the kind and where, never the URL
       showToast('Quote link copied', 'success')
       onClose()
     } catch {
@@ -34,7 +43,7 @@ export default function QuoteShareDialog({ share, onClose }: { share: QuoteShare
   const shareNative = async () => {
     try {
       await navigator.share({ title: `${share.speaker}`, text: `“${share.text}”`, url })
-      track('share', { kind: 'quote' })
+      track('share', { kind: 'quote', surface })
       onClose()
     } catch (err) {
       if (err instanceof Error && err.name !== 'AbortError') showToast('Failed to share', 'error')

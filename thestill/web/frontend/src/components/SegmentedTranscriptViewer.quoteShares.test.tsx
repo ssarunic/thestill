@@ -100,7 +100,7 @@ describe('sharing a quote from the transcript (spec #114, Rule A)', () => {
     expect(dialog.querySelector('img')).toHaveAttribute('src', '/q/k7m2xq3dpa.png')
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/q/k7m2xq3dpa`))
-    expect(track).toHaveBeenCalledWith('share', { kind: 'quote' })
+    expect(track).toHaveBeenCalledWith('share', { kind: 'quote', surface: 'transcript' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(await screen.findByText('Quote link copied')).toBeInTheDocument()
   })
