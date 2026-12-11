@@ -55,6 +55,11 @@ describe('sanitizeEvent (spec #95 §3.6)', () => {
     expect(out.properties).toEqual({ kind: 'episode', app: 'thestill' })
   })
 
+  it('keeps where a quote was shared from', () => {
+    const out = sanitizeEvent(event('share', { kind: 'quote', surface: 'summary' }))!
+    expect(out.properties).toEqual({ kind: 'quote', surface: 'summary', app: 'thestill' })
+  })
+
   it('drops SDK props that are not allowlisted, including session-entry URLs', () => {
     const out = sanitizeEvent(
       event('$pageview', {

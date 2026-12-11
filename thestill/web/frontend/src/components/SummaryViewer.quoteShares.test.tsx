@@ -19,11 +19,12 @@ const SUMMARY = [
   '',
   '* "Before spreadsheets, junior bankers worked really long hours." - Benedict Evans [26:45](?t=1605&cite=c8)',
   '* "A line the checker could not find in the transcript." - Steven Sinofsky [30:00](?t=1800&cite=c9)',
-  '* "The best teams change their minds fast." - Steven Sinofsky [31:00]',
+  '* "The best teams *change* their minds fast." - Steven Sinofsky [31:00]',
   '',
   '## 3. Takeaways',
   '',
   '* Excel did not shorten the week [40:00](?t=2400&cite=c10).',
+  '* Sinofsky again: "The best teams change their minds fast."',
 ].join('\n')
 
 const shares: QuoteShareItem[] = [
@@ -44,7 +45,8 @@ const shares: QuoteShareItem[] = [
     start_seconds: 1860,
     speaker: 'Steven Sinofsky',
     cite_id: null,
-    quote: 'The best teams change their minds fast.',
+    // As the summary's markdown wrote it; the page shows it rendered.
+    quote: 'The best teams *change* their minds fast.',
   },
 ]
 
@@ -69,7 +71,15 @@ describe('sharing a Best Quote from the summary (spec #114)', () => {
     expect(buttons).toHaveLength(2)
     const evans = screen.getByTestId('summary-quote-share-zzqqpujwzg')
     expect(evans.closest('li')).toHaveTextContent('Before spreadsheets')
-    expect(screen.getByTestId('summary-quote-share-bbbbbbbbbb').closest('li')).toHaveTextContent('The best teams')
+    // Found by its words, and only in the quotes section: the takeaway that
+    // repeats the line gets no button.
+    expect(screen.getByTestId('summary-quote-share-bbbbbbbbbb').closest('li')).toHaveTextContent('Steven Sinofsky [31:00]')
+  })
+
+  it('keeps the dialog out of the prose block, whose rules would restyle it', () => {
+    renderSummary(shares)
+    fireEvent.click(screen.getByRole('button', { name: 'Share this quote from Benedict Evans' }))
+    expect(screen.getByRole('dialog', { name: 'Share this quote' }).closest('.prose')).toBeNull()
   })
 
   it('renders the summary as before without shares', () => {

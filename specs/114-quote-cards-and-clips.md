@@ -442,7 +442,8 @@ summary's Best Quotes (spec #120), so each bullet that is one of them gets
 the same share icon after its timestamp, opening the same card dialog. The
 route returns each quote's bullet (`cite_id`, and `quote`, the words as
 the summary wrote them); the reader matches a bullet by its citation link,
-or by its words when the bullet has none. A bullet whose quote did not
+or, inside the quotes section, by its words when the bullet has none.
+Each quote marks one bullet. A bullet whose quote did not
 pass the check has no short link and shows no icon. The `share` event
 carries `surface` (`transcript` or `summary`).
 

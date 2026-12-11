@@ -11,12 +11,19 @@ import { parseCitationId } from '../utils/citationHref'
 //
 // A bullet is matched by its citation link (`?cite=<id>`, unique in a
 // summary), or, for the few bullets written without one, by holding the
-// quote's words as the summary wrote them.
+// quote's words inside the quotes section. Words are compared as letters
+// and digits only: the share carries the bullet's markdown as written
+// (`*really*`, `\$100`), the tree its rendered text. Each share marks one
+// bullet, the first in reading order, so a line repeated elsewhere in the
+// summary gets no second button.
 
 const NESTED_LIST_TAGS = new Set(['ul', 'ol'])
+const HEADING_TAGS = new Set(['h1', 'h2', 'h3'])
+// The section the server reads the quotes from (core/summary_quotes.py).
+const QUOTES_HEADING_RE = /\bquotes?\b/i
 
-function collapse(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
+function words(text: string): string {
+  return ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 }
 
 /** The bullet's own text and citation ids: a nested list is other bullets. */
@@ -50,23 +57,39 @@ export function rehypeQuoteShares(shares: QuoteShareItem[]) {
   const byCite = new Map<string, QuoteShareItem>()
   const byWords: Array<{ words: string; share: QuoteShareItem }> = []
   for (const share of shares) {
-    if (share.cite_id) byCite.set(share.cite_id, share)
-    else if (share.quote && collapse(share.quote)) byWords.push({ words: collapse(share.quote), share })
+    if (share.cite_id) {
+      if (!byCite.has(share.cite_id)) byCite.set(share.cite_id, share)
+    } else if (share.quote && words(share.quote).trim()) {
+      byWords.push({ words: words(share.quote), share })
+    }
   }
+  const placed = new Set<string>()
+  let inQuotes = false
 
   function visit(node: Root | Element): void {
-    for (const child of node.children) {
+    // Reading order: a bullet before the bullets nested under it.
+    for (const child of [...node.children]) {
       if (child.type !== 'element') continue
-      visit(child)
-      if (child.tagName !== 'li') continue
+      if (HEADING_TAGS.has(child.tagName)) {
+        const heading = { text: '', cites: [] as string[] }
+        ownContent(child, heading)
+        inQuotes = QUOTES_HEADING_RE.test(heading.text)
+        continue
+      }
+      if (child.tagName !== 'li') {
+        visit(child)
+        continue
+      }
       const own = { text: '', cites: [] as string[] }
       ownContent(child, own)
-      let share = own.cites.map((cite) => byCite.get(cite)).find(Boolean)
-      if (!share && byWords.length) {
-        const text = collapse(own.text)
-        share = byWords.find((entry) => text.includes(entry.words))?.share
+      visit(child)
+      let share = own.cites.map((cite) => byCite.get(cite)).find((found) => found && !placed.has(found.id))
+      if (!share && inQuotes && byWords.length) {
+        const text = words(own.text)
+        share = byWords.find((entry) => !placed.has(entry.share.id) && text.includes(entry.words))?.share
       }
       if (!share) continue
+      placed.add(share.id)
       const marker: ElementContent = {
         type: 'element',
         tagName: 'span',
