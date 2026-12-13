@@ -18,7 +18,6 @@ SQLite implementation of podcast repository.
 Design principles:
 - Raw SQL with parameter binding (no ORM)
 - Connection pooling (one connection per thread)
-- Transaction support via context manager
 - Pydantic models for type safety
 - All side effects (timestamps, cascades) in service layer
 - Cache-friendly: no database triggers or cascades
@@ -196,7 +195,6 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
     SQLite-based podcast repository.
 
     Thread-safety: Uses context manager for per-operation connections.
-    Transactions: Explicit via transaction() context manager.
     Side effects: All handled in service layer (no triggers/cascades).
     """
 
@@ -3507,9 +3505,7 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
 
         Targeted single-column UPDATE so it can never clobber the discovery
         watermark (``last_processed``) — keeping the two semantics fully
-        separate. Safe to call inside a feed-manager transaction: it's an
-        immediate write and the column is untouched by the deferred metadata
-        saves, so the value survives the later flush.
+        separate.
         """
         with self._get_connection() as conn:
             conn.execute(

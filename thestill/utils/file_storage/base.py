@@ -205,8 +205,6 @@ class FileStorage(ABC):
         """Convenience wrapper over ``get_metadata``. Returns Unix epoch seconds."""
         return self.get_metadata(path).modified_time.timestamp()
 
-        # Default: no-op. ``LocalFileStorage`` overrides.
-
     @abstractmethod
     def upload_file(self, local_path: "Path | str", remote_path: str) -> None:
         """Persist a local filesystem file to the backend.

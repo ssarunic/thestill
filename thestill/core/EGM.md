@@ -68,7 +68,6 @@ Most modules are processors that receive their collaborators: an LLM provider, a
   - Refresh: `refresh_feeds` (returns `RefreshOutcome`; `dry_run=True` fetches but skips the batch save and transcript links), `get_new_episodes`, `repair_episode_images` (returns `ImageRepairOutcome`).
   - Episode state: `mark_episode_downloaded`, `mark_episode_downsampled`, `mark_episode_processed`, `clear_episode_*_path`.
   - Work lists: `get_episodes_to_download`, `get_episodes_to_downsample`, `get_downloaded_episodes`.
-  - Batching: `transaction`.
 - `media_source.py:MediaSource` (abstract base class): `is_valid_url`, `extract_metadata`, `fetch_episodes`, `download_episode`.
 - `media_source.py:RSSMediaSource`: implements `MediaSource` for RSS feeds. Adds:
   - `fetch_rss_content` (conditional GET), `parse_rss`, `fetch_and_parse`.

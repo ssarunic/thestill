@@ -75,7 +75,7 @@ adapts the local filesystem to S3 semantics, rather than the other way round.
   `delete_batch` unlink files (`local.py:LocalFileStorage`).
 - S3 network calls: `get_object`, `put_object`, `head_object`,
   `delete_object`, `delete_objects`, `list_objects_v2` (paginated),
-  `generate_presigned_url`, plus the transfer manager's `upload_file` and
+  plus the transfer manager's `upload_file` and
   `download_file`, which use multipart above 8 MB (`s3.py:_MULTIPART_THRESHOLD_BYTES`).
 - Every S3 write sends SSE headers: `AES256` by default, or `aws:kms` plus
   `SSEKMSKeyId` when `kms_key_id` is set (`s3.py:S3FileStorage._put_kwargs`).

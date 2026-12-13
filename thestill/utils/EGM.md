@@ -123,7 +123,7 @@ The pluggable storage backends are in the
 - `redirect_uris.py` - OAuth redirect policy: `LOOPBACK_HOSTS`,
   `is_loopback_host`, `is_loopback_uri`, `is_allowed_redirect_uri`.
 - `url_generator.py:UrlGenerator` - `podcast`, `episode`, `episode_at`
-  (`?t=`), `episode_summary`, `digest`. `episode_links(...)` returns
+  (`?t=`), `digest`. `episode_links(...)` returns
   `web_url`, `episode_url` and `audio_url`.
 - `http_text.py` - `decode_feed_body(raw, content_type)` returns
   `(text, encoding)`. `response_text(resp)` replaces `requests` `.text`.

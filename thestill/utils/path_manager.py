@@ -92,7 +92,6 @@ class PathManager:
     - Cleaned transcripts (Markdown)
     - Summaries
     - Evaluations
-    - Feed metadata
 
     Usage:
         paths = PathManager(storage_path="./data")
