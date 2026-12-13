@@ -19,7 +19,7 @@ install: ## Install package in development mode
 	./venv/bin/pip install -e .
 
 install-dev: ## Install package with development dependencies
-	./venv/bin/pip install -e ".[dev]"
+	./venv/bin/pip install -e ".[dev,postgres]"
 	./venv/bin/pre-commit install || true
 
 test: ## Run all tests with coverage report

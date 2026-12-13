@@ -351,6 +351,10 @@ module = [
     "yt_dlp", "yt_dlp.*",
 ]
 ignore_missing_imports = true
+# Typed Any whether or not the package is installed. CI installs none of the
+# optional extras; without this, a venv that has one (transformers, torch)
+# reports a different set of errors from the baseline.
+follow_imports = "skip"
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

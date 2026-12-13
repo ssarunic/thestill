@@ -63,7 +63,10 @@ def parse_struct_time_utc_or_none(date_tuple: Optional[Sequence[int]]) -> Option
     """
     if date_tuple:
         try:
-            year, month, day, hour, minute, second = date_tuple[:6]
+            # A date-only tuple (three to five fields) is midnight-padded, as
+            # ``datetime(*date_tuple[:6])`` did before this was typed.
+            year, month, day, *rest = date_tuple[:6]
+            hour, minute, second = (*rest, 0, 0, 0)[:3]
             return datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
         except (TypeError, ValueError):
             pass

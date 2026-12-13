@@ -29,7 +29,11 @@ listed route has gained one, so the list only shrinks. Regenerate it with::
 
 Only the JSON surface (``/api/``, ``/webhook/``, ``/health``) is checked,
 and within it routes whose return annotation is a ``Response`` subclass
-(files, streams, redirects) are skipped.
+(files, streams, redirects) are skipped. ``JSONResponse`` is not skipped: it
+is JSON with no declared shape.
+
+The public API (``/api/public``) is mounted only in multi-user mode with
+public pages on, which the test app is not, so its router is read directly.
 """
 
 import json
@@ -40,7 +44,9 @@ from pathlib import Path
 
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+
+from thestill.web.routes import api_public
 
 BASELINE = Path(__file__).with_name("untyped_api_routes.json")
 
@@ -48,36 +54,53 @@ BASELINE = Path(__file__).with_name("untyped_api_routes.json")
 # when the frontend is built) serve HTML or XML and are out of scope.
 JSON_PREFIXES = ("/api/", "/webhook/", "/health")
 
+# As ``create_app`` mounts it (web/app.py).
+PUBLIC_API_PREFIX = "/api/public"
+
 
 def _names_a_model(annotation: object) -> bool:
     """True when ``annotation`` is, or contains, a Pydantic model:
     ``Model``, ``list[Model]``, ``Optional[Model]``, ``Union[A, B]``."""
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         return True
-    return any(_names_a_model(arg) for arg in typing.get_args(annotation))
+    args = [arg for arg in typing.get_args(annotation) if arg is not type(None)]
+    if typing.get_origin(annotation) in (typing.Union, types.UnionType):
+        # Every arm of a union: ``Model | dict`` still returns untyped JSON.
+        return bool(args) and all(_names_a_model(arg) for arg in args)
+    return any(_names_a_model(arg) for arg in args)
 
 
 def _is_response_class(annotation: object) -> bool:
     if isinstance(annotation, type) and issubclass(annotation, Response):
-        return True
+        return not issubclass(annotation, JSONResponse)
     origin = typing.get_origin(annotation)
     if origin in (typing.Union, types.UnionType):
         return all(_is_response_class(a) for a in typing.get_args(annotation) if a is not type(None))
     return False
 
 
+def _json_routes(app) -> list[tuple[str, APIRoute]]:
+    """``(path, route)`` for the JSON surface, with the public API always included."""
+    mounted = [(r.path, r) for r in app.routes if isinstance(r, APIRoute)]
+    seen = {path for path, _ in mounted}
+    public = [
+        (f"{PUBLIC_API_PREFIX}{r.path}", r)
+        for r in api_public.router.routes
+        if isinstance(r, APIRoute) and f"{PUBLIC_API_PREFIX}{r.path}" not in seen
+    ]
+    return [(path, route) for path, route in mounted + public if path.startswith(JSON_PREFIXES)]
+
+
 def _untyped_routes(app) -> set[str]:
     untyped = set()
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or not route.path.startswith(JSON_PREFIXES):
-            continue
+    for path, route in _json_routes(app):
         returns = typing.get_type_hints(route.endpoint).get("return")
         if _is_response_class(returns):
             continue
         if _names_a_model(route.response_model):
             continue
         for method in sorted(route.methods):
-            untyped.add(f"{method} {route.path}")
+            untyped.add(f"{method} {path}")
     return untyped
 
 
