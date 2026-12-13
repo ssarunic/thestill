@@ -177,10 +177,3 @@ def _parse_summary_payload(payload: dict) -> WikipediaSummary:
         thumbnail_url=thumbnail.get("source") if isinstance(thumbnail, dict) else None,
         original_image_url=original.get("source") if isinstance(original, dict) else None,
     )
-
-
-class NullWikipediaClient:
-    """No-op client for tests / offline runs — every lookup is a miss."""
-
-    def fetch_summary(self, title: str, *, language: str = "en") -> Optional[WikipediaSummary]:
-        return None

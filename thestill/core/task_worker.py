@@ -905,25 +905,6 @@ class TaskWorker:
         "summarize": "summarized",
     }
 
-    def _maybe_enqueue_next_stage(self, task: Task) -> None:
-        """Advance the pipeline chain by one step, outside a completion.
-
-        ``_process_task`` passes :meth:`_chain_successors` to
-        ``complete_task`` instead, so the hand-off is atomic.
-        """
-        for next_stage in self._chain_successors(task):
-            logger.info(
-                "chain_enqueueing_next_stage",
-                from_stage=task.stage.value,
-                next_stage=next_stage.value,
-            )
-            self.queue_manager.add_task(
-                episode_id=task.episode_id,
-                stage=next_stage,
-                priority=task.priority,
-                metadata=task.metadata,
-            )
-
     def _chain_successors(self, task: Task) -> List[TaskStage]:
         """The stages to queue after ``task`` completes (empty: the chain ends).
 

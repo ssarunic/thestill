@@ -295,20 +295,6 @@ class SqliteInboxRepository(InboxRepository):
         with self._get_connection() as conn:
             return conn.execute("SELECT 1 FROM episodes WHERE id = ?", (episode_id,)).fetchone() is not None
 
-    def count_imports_for_user_since(self, user_id: str, since: datetime) -> int:
-        with self._get_connection() as conn:
-            row = conn.execute(
-                """
-                SELECT COUNT(*) AS n
-                  FROM user_episode_inbox
-                 WHERE user_id = ?
-                   AND source IN ('import', 'ad_hoc')
-                   AND delivered_at >= ?
-                """,
-                (user_id, since.isoformat()),
-            ).fetchone()
-            return int(row["n"]) if row else 0
-
     def list_arriving(self, user_id: str, *, limit: int = 5) -> Tuple[List[ArrivingItem], int]:
         if limit <= 0:
             return [], 0

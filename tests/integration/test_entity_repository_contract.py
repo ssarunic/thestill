@@ -366,7 +366,7 @@ def test_retype_in_place_keeps_the_id_and_everything_pointing_at_it(repo):
     (row,) = repo.find_mentions(entity_id="topic:margin-call")
     assert row.mention.entity_id == "topic:margin-call" and row.entity_type == "product"
     assert repo.get_podcast_anchors(POD_1)["hosts"] == ["topic:margin-call"]
-    assert repo.get_enrichment("topic:margin-call") is not None
+    assert _stored_enrichment(repo, "topic:margin-call") is not None
     assert plan_retype(got, ["Q11424"]) is None
 
 
@@ -416,10 +416,10 @@ def test_list_mentions_for_relink_scopes_and_orders_newest_first(repo):
 def test_delete_entity_cascades_mentions(repo):
     repo.upsert_entity(_entity())
     repo.insert_mentions([_resolved_mention("person:elon-musk")])
-    assert repo.count_mentions_for_episode(EP_1) == 1
+    assert len(repo.find_mentions(episode_id=EP_1)) == 1
     assert repo.delete_entity("person:elon-musk") is True
     assert repo.get_entity("person:elon-musk") is None
-    assert repo.count_mentions_for_episode(EP_1) == 0  # ON DELETE CASCADE
+    assert repo.find_mentions(episode_id=EP_1) == []  # ON DELETE CASCADE
     assert repo.delete_entity("person:elon-musk") is False  # already gone
 
 
@@ -503,11 +503,11 @@ def test_insert_mentions_empty_is_noop(repo):
 def test_insert_count_and_delete_mentions_for_episode(repo):
     assert repo.insert_mentions([_mention(segment_id=1), _mention(segment_id=2)]) == 2
     assert repo.insert_mentions([_mention(episode_id=EP_2)]) == 1
-    assert repo.count_mentions_for_episode(EP_1) == 2
-    assert repo.count_mentions_for_episode(EP_2) == 1
+    assert len(repo.list_pending_mentions(episode_id=EP_1)) == 2
+    assert len(repo.list_pending_mentions(episode_id=EP_2)) == 1
     assert repo.delete_mentions_for_episode(EP_1) == 2
-    assert repo.count_mentions_for_episode(EP_1) == 0
-    assert repo.count_mentions_for_episode(EP_2) == 1  # untouched
+    assert repo.list_pending_mentions(episode_id=EP_1) == []
+    assert len(repo.list_pending_mentions(episode_id=EP_2)) == 1  # untouched
     assert repo.delete_mentions_for_episode(EP_1) == 0
 
 
@@ -1136,9 +1136,6 @@ def test_override_lookup_episode_scoped_beats_global(repo):
     assert fallback["id"] == gid
     assert fallback["episode_id"] is None
     assert repo.lookup_override("nobody", EP_1) is None
-    # list_overrides: newest first.
-    assert [o["id"] for o in repo.list_overrides()] == [eid, gid]
-    assert [o["id"] for o in repo.list_overrides(limit=1)] == [eid]
 
 
 def test_blacklist_add_check_list_idempotent(repo):
@@ -1163,6 +1160,12 @@ def test_blacklist_add_check_list_idempotent(repo):
 # ---------------------------------------------------------------------------
 # Enrichment (spec #45)
 # ---------------------------------------------------------------------------
+def _stored_enrichment(repo, entity_id: str):
+    """The enrichment as production reads it: through ``get_entity_summary``."""
+    summary = repo.get_entity_summary(entity_id)
+    return summary["enrichment"] if summary else None
+
+
 def _enrichment(**overrides) -> EntityEnrichment:
     base = dict(
         entity_id="person:elon-musk",
@@ -1186,10 +1189,10 @@ def _enrichment(**overrides) -> EntityEnrichment:
 
 def test_enrichment_upsert_get_delete_roundtrip(repo):
     repo.upsert_entity(_entity())
-    assert repo.get_enrichment("person:elon-musk") is None
+    assert _stored_enrichment(repo, "person:elon-musk") is None
     e = _enrichment()
     repo.upsert_enrichment(e)
-    got = repo.get_enrichment("person:elon-musk")
+    got = _stored_enrichment(repo, "person:elon-musk")
     assert got is not None
     assert got.image_url == e.image_url
     assert got.headline == "Business magnate"
@@ -1201,7 +1204,7 @@ def test_enrichment_upsert_get_delete_roundtrip(repo):
     assert got.created_at == e.created_at  # preserved verbatim on insert
     assert got.updated_at.tzinfo is not None
     assert repo.delete_enrichment("person:elon-musk") is True
-    assert repo.get_enrichment("person:elon-musk") is None
+    assert _stored_enrichment(repo, "person:elon-musk") is None
     assert repo.delete_enrichment("person:elon-musk") is False
 
 
@@ -1227,7 +1230,7 @@ def test_enrichment_failed_run_preserves_prior_content(repo):
         retry_after=retry,
     )
     repo.upsert_enrichment(failed_run)
-    got = repo.get_enrichment("person:elon-musk")
+    got = _stored_enrichment(repo, "person:elon-musk")
     # Content preserved from the earlier successful run…
     assert got.image_url == "https://img.example.com/elon.jpg"
     assert got.image_attribution == "Wikimedia"
@@ -1249,7 +1252,7 @@ def test_enrichment_failed_run_preserves_prior_content(repo):
         wikipedia_status=EnrichmentStatus.EMPTY,
     )
     repo.upsert_enrichment(ok_empty)
-    got = repo.get_enrichment("person:elon-musk")
+    got = _stored_enrichment(repo, "person:elon-musk")
     assert got.headline is None
     assert got.facts == []
 

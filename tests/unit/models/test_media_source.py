@@ -1033,18 +1033,6 @@ class TestMediaSourceFactory:
 
         assert isinstance(source, RSSMediaSource)
 
-    def test_get_youtube_source(self, media_factory):
-        """Test getting YouTube source instance."""
-        source = media_factory.get_youtube_source()
-
-        assert isinstance(source, YouTubeMediaSource)
-
-    def test_get_rss_source(self, media_factory):
-        """Test getting RSS source instance."""
-        source = media_factory.get_rss_source()
-
-        assert isinstance(source, RSSMediaSource)
-
     def test_factory_reuses_instances(self, media_factory):
         """Test that factory reuses source instances."""
         source1 = media_factory.detect_source("https://www.youtube.com/watch?v=abc123")

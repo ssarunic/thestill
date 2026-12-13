@@ -58,15 +58,6 @@ class PendingOperationsRepository(ABC):
         """
 
     @abstractmethod
-    def update_payload(self, operation_id: str, payload: dict) -> None:
-        """Replace the payload for an operation and touch ``updated_at``.
-
-        No-op if the row is missing. Used when a transcriber needs to record
-        state-change without deleting+recreating (e.g. updating poll counters
-        between waits).
-        """
-
-    @abstractmethod
     def delete(self, operation_id: str) -> None:
         """Delete a pending operation. Idempotent — no error if missing.
 

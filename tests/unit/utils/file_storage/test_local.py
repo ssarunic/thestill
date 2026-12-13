@@ -11,8 +11,6 @@
 Covers things that don't apply to S3:
 - Escape-resolution guard (_assert_inside_root mirror)
 - get_local_path returns the actual filesystem path (no temp file)
-- ensure_directory creates real directories
-- No-op get_public_url for the streaming-through-app fallback path
 """
 
 from __future__ import annotations
@@ -87,26 +85,6 @@ class TestGetLocalPath:
             real_path = p
         assert real_path.exists()
         assert real_path.read_text() == "value"
-
-
-class TestEnsureDirectory:
-    def test_creates_directory(self, tmp_path):
-        storage = LocalFileStorage(base_path=str(tmp_path))
-        storage.ensure_directory("a/b/c")
-        assert (tmp_path / "a/b/c").is_dir()
-
-    def test_idempotent_on_existing_directory(self, tmp_path):
-        storage = LocalFileStorage(base_path=str(tmp_path))
-        storage.ensure_directory("a/b/c")
-        storage.ensure_directory("a/b/c")  # should not raise
-        assert (tmp_path / "a/b/c").is_dir()
-
-
-class TestPublicUrl:
-    def test_returns_none_for_local(self, tmp_path):
-        storage = LocalFileStorage(base_path=str(tmp_path))
-        storage.write_text("x.txt", "x")
-        assert storage.get_public_url("x.txt") is None
 
 
 class TestBasePathLifecycle:

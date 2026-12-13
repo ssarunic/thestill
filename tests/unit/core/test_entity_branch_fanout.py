@@ -1,4 +1,4 @@
-"""Spec #28 §0.5 — verify ``_maybe_enqueue_next_stage`` walks the linear chain.
+"""Spec #28 §0.5 — verify ``TaskWorker._chain_successors`` walks the linear chain.
 
 Chain shape: ``download → … → clean → summarize → extract-entities →
 resolve-entities → write-corpus → reindex``. There is no fan-out — the
@@ -41,6 +41,15 @@ def _make_worker() -> tuple[TaskWorker, MagicMock]:
     return worker, queue
 
 
+def _hand_off(worker: TaskWorker, task: Task) -> None:
+    """Queue ``task``'s chain successors the way ``complete_task`` does:
+    same episode, inheriting the task's priority and metadata."""
+    for stage in worker._chain_successors(task):
+        worker.queue_manager.add_task(
+            episode_id=task.episode_id, stage=stage, priority=task.priority, metadata=task.metadata
+        )
+
+
 def _enqueued_stages(queue: MagicMock) -> list[TaskStage]:
     return [call.kwargs["stage"] for call in queue.add_task.call_args_list]
 
@@ -48,46 +57,46 @@ def _enqueued_stages(queue: MagicMock) -> list[TaskStage]:
 class TestLinearChain:
     def test_clean_enqueues_summarize_only(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.CLEAN))
+        _hand_off(worker, _full_pipeline_task(TaskStage.CLEAN))
         assert _enqueued_stages(queue) == [TaskStage.SUMMARIZE]
 
     def test_summarize_enqueues_extract_entities(self):
         # The dependency the user explicitly asked for — entities run
         # AFTER summarize, never in parallel with it.
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.SUMMARIZE))
+        _hand_off(worker, _full_pipeline_task(TaskStage.SUMMARIZE))
         assert _enqueued_stages(queue) == [TaskStage.EXTRACT_ENTITIES]
 
     def test_extract_entities_enqueues_resolve_entities(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.EXTRACT_ENTITIES))
+        _hand_off(worker, _full_pipeline_task(TaskStage.EXTRACT_ENTITIES))
         assert _enqueued_stages(queue) == [TaskStage.RESOLVE_ENTITIES]
 
     def test_resolve_entities_enqueues_reindex(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.RESOLVE_ENTITIES))
+        _hand_off(worker, _full_pipeline_task(TaskStage.RESOLVE_ENTITIES))
         assert _enqueued_stages(queue) == [TaskStage.REINDEX]
 
     def test_reindex_chains_rebuild_cooccurrences(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.REINDEX))
+        _hand_off(worker, _full_pipeline_task(TaskStage.REINDEX))
         assert _enqueued_stages(queue) == [TaskStage.REBUILD_COOCCURRENCES]
 
     def test_rebuild_cooccurrences_chains_compute_related(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.REBUILD_COOCCURRENCES))
+        _hand_off(worker, _full_pipeline_task(TaskStage.REBUILD_COOCCURRENCES))
         assert _enqueued_stages(queue) == [TaskStage.COMPUTE_RELATED]
 
     def test_compute_related_chains_enrich_entities(self):
         # spec #47 — compute-related is no longer terminal; it chains into
         # enrich-entities (Wikidata/Wikipedia display data), which runs last.
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.COMPUTE_RELATED))
+        _hand_off(worker, _full_pipeline_task(TaskStage.COMPUTE_RELATED))
         assert _enqueued_stages(queue) == [TaskStage.ENRICH_ENTITIES]
 
     def test_enrich_entities_terminates(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.ENRICH_ENTITIES))
+        _hand_off(worker, _full_pipeline_task(TaskStage.ENRICH_ENTITIES))
         assert _enqueued_stages(queue) == []
 
 
@@ -101,14 +110,14 @@ class TestTargetState:
         # so search/index stays populated. Previously this returned
         # ``[]``, leaving 27 episodes stranded with no chunks/mentions.
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.SUMMARIZE, target_state="summarized"))
+        _hand_off(worker, _full_pipeline_task(TaskStage.SUMMARIZE, target_state="summarized"))
         assert _enqueued_stages(queue) == [TaskStage.EXTRACT_ENTITIES]
 
     def test_unset_target_runs_chain_to_reindex(self):
         # api_episodes.py + batch_processor.py omit target_state — they
         # should also flow into the entity branch automatically.
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.SUMMARIZE))
+        _hand_off(worker, _full_pipeline_task(TaskStage.SUMMARIZE))
         assert _enqueued_stages(queue) == [TaskStage.EXTRACT_ENTITIES]
 
     def test_explicit_earlier_target_stops_user_chain(self):
@@ -117,7 +126,7 @@ class TestTargetState:
         # user-chain stage), and we filter user-chain successors
         # away once the target is reached.
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(_full_pipeline_task(TaskStage.CLEAN, target_state="cleaned"))
+        _hand_off(worker, _full_pipeline_task(TaskStage.CLEAN, target_state="cleaned"))
         assert _enqueued_stages(queue) == []
 
 
@@ -131,7 +140,7 @@ class TestRunFullPipelineFlag:
             status=TaskStatus.COMPLETED,
             metadata={"run_full_pipeline": False},
         )
-        worker._maybe_enqueue_next_stage(task)
+        _hand_off(worker, task)
         queue.add_task.assert_not_called()
 
 
@@ -165,37 +174,37 @@ class TestEntityBranchAlwaysChains:
         # branch is non-destructive and idempotent — successful
         # summarize should always start it.
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.SUMMARIZE))
+        _hand_off(worker, self._bare_task(TaskStage.SUMMARIZE))
         assert _enqueued_stages(queue) == [TaskStage.EXTRACT_ENTITIES]
 
     def test_extract_entities_chains_resolve_without_full_pipeline_flag(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.EXTRACT_ENTITIES))
+        _hand_off(worker, self._bare_task(TaskStage.EXTRACT_ENTITIES))
         assert _enqueued_stages(queue) == [TaskStage.RESOLVE_ENTITIES]
 
     def test_resolve_entities_chains_reindex_without_full_pipeline_flag(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.RESOLVE_ENTITIES))
+        _hand_off(worker, self._bare_task(TaskStage.RESOLVE_ENTITIES))
         assert _enqueued_stages(queue) == [TaskStage.REINDEX]
 
     def test_reindex_chains_rebuild_cooccurrences_without_full_pipeline_flag(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.REINDEX))
+        _hand_off(worker, self._bare_task(TaskStage.REINDEX))
         assert _enqueued_stages(queue) == [TaskStage.REBUILD_COOCCURRENCES]
 
     def test_rebuild_cooccurrences_chains_compute_related_without_full_pipeline_flag(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.REBUILD_COOCCURRENCES))
+        _hand_off(worker, self._bare_task(TaskStage.REBUILD_COOCCURRENCES))
         assert _enqueued_stages(queue) == [TaskStage.COMPUTE_RELATED]
 
     def test_compute_related_chains_enrich_entities_without_full_pipeline_flag(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.COMPUTE_RELATED))
+        _hand_off(worker, self._bare_task(TaskStage.COMPUTE_RELATED))
         assert _enqueued_stages(queue) == [TaskStage.ENRICH_ENTITIES]
 
     def test_enrich_entities_terminates_without_full_pipeline_flag(self):
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.ENRICH_ENTITIES))
+        _hand_off(worker, self._bare_task(TaskStage.ENRICH_ENTITIES))
         assert _enqueued_stages(queue) == []
 
     def test_user_chain_still_requires_full_pipeline_flag(self):
@@ -203,7 +212,7 @@ class TestEntityBranchAlwaysChains:
         # accidentally make user-chain stages auto-chain on standalone
         # retries. A bare CLEAN must still stop where it is.
         worker, queue = _make_worker()
-        worker._maybe_enqueue_next_stage(self._bare_task(TaskStage.CLEAN))
+        _hand_off(worker, self._bare_task(TaskStage.CLEAN))
         queue.add_task.assert_not_called()
 
 
@@ -222,14 +231,15 @@ class TestReprocessChain:
         stage, walked = start, [start]
         while True:
             queue.add_task.reset_mock()
-            worker._maybe_enqueue_next_stage(
+            _hand_off(
+                worker,
                 Task(
                     id="t",
                     episode_id="episode-uuid",
                     stage=stage,
                     status=TaskStatus.COMPLETED,
                     metadata=self.METADATA,
-                )
+                ),
             )
             if not queue.add_task.called:
                 return walked

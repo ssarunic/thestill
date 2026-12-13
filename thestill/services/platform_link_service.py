@@ -210,17 +210,6 @@ class PlatformLinkService:
         outcomes.extend(self._link_spotify_and_youtube(podcast, urls, now, recheck, dry_run=dry_run, force=force))
         return PodcastLinkReport(podcast.id, outcomes)
 
-    def link_all(
-        self,
-        *,
-        podcasts: Optional[List[Podcast]] = None,
-        dry_run: bool = False,
-        force: bool = False,
-    ) -> List[PodcastLinkReport]:
-        """Backfill: one :meth:`link_podcast` per podcast (all when ``podcasts`` is None)."""
-        targets = podcasts if podcasts is not None else self.repository.get_all()
-        return [self.link_podcast(p, dry_run=dry_run, force=force) for p in targets]
-
     # ------------------------------------------------------------------
     # Shared helpers
     # ------------------------------------------------------------------

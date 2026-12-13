@@ -28,6 +28,12 @@ from thestill.models.podcast import Episode, EpisodeState, Podcast
 from thestill.repositories.sqlite_podcast_repository import SqlitePodcastRepository, _normalize_artwork_url
 
 
+def _episodes_of(repo, rss_url: str) -> list:
+    """One podcast's episodes, read back through ``get_by_url``."""
+    podcast = repo.get_by_url(rss_url)
+    return podcast.episodes if podcast else []
+
+
 @pytest.fixture
 def temp_db(tmp_path):
     """Create temporary SQLite database."""
@@ -275,14 +281,14 @@ def test_delete_podcast_also_deletes_episodes(temp_db, sample_podcast, sample_ep
     temp_db.save(sample_podcast)
 
     # Verify episode exists
-    episodes = temp_db.get_episodes_by_podcast("https://example.com/feed.xml")
+    episodes = _episodes_of(temp_db, "https://example.com/feed.xml")
     assert len(episodes) == 1
 
     # Delete podcast
     temp_db.delete("https://example.com/feed.xml")
 
     # Verify episodes are gone
-    episodes = temp_db.get_episodes_by_podcast("https://example.com/feed.xml")
+    episodes = _episodes_of(temp_db, "https://example.com/feed.xml")
     assert len(episodes) == 0
 
 
@@ -356,50 +362,6 @@ def test_updated_at_is_set_on_save(temp_db, sample_podcast):
 # ============================================================================
 
 
-def test_find_by_podcast_returns_empty_for_nonexistent(temp_db):
-    """Test find_by_podcast() returns empty list for non-existent podcast."""
-    episodes = temp_db.get_episodes_by_podcast("https://nonexistent.com/feed.xml")
-    assert episodes == []
-
-
-def test_find_by_podcast_returns_episodes_sorted_by_pub_date(temp_db, sample_podcast):
-    """Test find_by_podcast() returns episodes sorted by pub_date descending."""
-    episode1 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440101",
-        external_id="guid-1",
-        title="Episode 1",
-        description="Description 1",
-        pub_date=datetime(2025, 1, 1),
-        audio_url="https://example.com/audio1.mp3",
-    )
-    episode2 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440102",
-        external_id="guid-2",
-        title="Episode 2",
-        description="Description 2",
-        pub_date=datetime(2025, 1, 15),
-        audio_url="https://example.com/audio2.mp3",
-    )
-    episode3 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440103",
-        external_id="guid-3",
-        title="Episode 3",
-        description="Description 3",
-        pub_date=datetime(2025, 1, 10),
-        audio_url="https://example.com/audio3.mp3",
-    )
-
-    sample_podcast.episodes = [episode1, episode2, episode3]
-    temp_db.save(sample_podcast)
-
-    episodes = temp_db.get_episodes_by_podcast("https://example.com/feed.xml")
-    assert len(episodes) == 3
-    # Should be sorted by pub_date DESC
-    assert episodes[0].title == "Episode 2"  # 2025-01-15
-    assert episodes[1].title == "Episode 3"  # 2025-01-10
-    assert episodes[2].title == "Episode 1"  # 2025-01-01
-
-
 def test_find_episode_by_id(temp_db, sample_podcast, sample_episode):
     """Test finding episode by UUID."""
     sample_podcast.episodes = [sample_episode]
@@ -435,149 +397,6 @@ def test_find_by_external_id_returns_none_for_nonexistent(temp_db, sample_podcas
 
     episode = temp_db.get_episode_by_external_id("https://example.com/feed.xml", "nonexistent-guid")
     assert episode is None
-
-
-def test_find_unprocessed_discovered_state(temp_db, sample_podcast):
-    """Test finding episodes in DISCOVERED state (no audio_path)."""
-    episode1 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440101",
-        external_id="guid-1",
-        title="Discovered Episode",
-        description="Description",
-        audio_url="https://example.com/audio1.mp3",
-        audio_path=None,  # DISCOVERED
-    )
-    episode2 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440102",
-        external_id="guid-2",
-        title="Downloaded Episode",
-        description="Description",
-        audio_url="https://example.com/audio2.mp3",
-        audio_path="audio.mp3",  # DOWNLOADED
-    )
-
-    sample_podcast.episodes = [episode1, episode2]
-    temp_db.save(sample_podcast)
-
-    results = temp_db.get_unprocessed_episodes(EpisodeState.DISCOVERED.value)
-    assert len(results) == 1
-
-    podcast, episode = results[0]
-    assert episode.title == "Discovered Episode"
-    assert episode.state == EpisodeState.DISCOVERED
-
-
-def test_find_unprocessed_downloaded_state(temp_db, sample_podcast):
-    """Test finding episodes in DOWNLOADED state (has audio_path, no downsampled)."""
-    episode1 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440101",
-        external_id="guid-1",
-        title="Discovered Episode",
-        description="Description",
-        audio_url="https://example.com/audio1.mp3",
-        audio_path=None,
-    )
-    episode2 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440102",
-        external_id="guid-2",
-        title="Downloaded Episode",
-        description="Description",
-        audio_url="https://example.com/audio2.mp3",
-        audio_path="audio.mp3",
-        downsampled_audio_path=None,  # DOWNLOADED
-    )
-    episode3 = Episode(
-        id="660e8400-e29b-41d4-a716-446655440103",
-        external_id="guid-3",
-        title="Downsampled Episode",
-        description="Description",
-        audio_url="https://example.com/audio3.mp3",
-        audio_path="audio.mp3",
-        downsampled_audio_path="audio.wav",  # DOWNSAMPLED
-    )
-
-    sample_podcast.episodes = [episode1, episode2, episode3]
-    temp_db.save(sample_podcast)
-
-    results = temp_db.get_unprocessed_episodes(EpisodeState.DOWNLOADED.value)
-    assert len(results) == 1
-
-    podcast, episode = results[0]
-    assert episode.title == "Downloaded Episode"
-    assert episode.state == EpisodeState.DOWNLOADED
-
-
-def test_find_unprocessed_downsampled_state(temp_db, sample_podcast):
-    """Test finding episodes in DOWNSAMPLED state."""
-    episode = Episode(
-        id="660e8400-e29b-41d4-a716-446655440101",
-        external_id="guid-1",
-        title="Downsampled Episode",
-        description="Description",
-        audio_url="https://example.com/audio.mp3",
-        audio_path="audio.mp3",
-        downsampled_audio_path="audio.wav",
-        raw_transcript_path=None,  # DOWNSAMPLED
-    )
-
-    sample_podcast.episodes = [episode]
-    temp_db.save(sample_podcast)
-
-    results = temp_db.get_unprocessed_episodes(EpisodeState.DOWNSAMPLED.value)
-    assert len(results) == 1
-    assert results[0][1].state == EpisodeState.DOWNSAMPLED
-
-
-def test_find_unprocessed_transcribed_state(temp_db, sample_podcast):
-    """Test finding episodes in TRANSCRIBED state."""
-    episode = Episode(
-        id="660e8400-e29b-41d4-a716-446655440101",
-        external_id="guid-1",
-        title="Transcribed Episode",
-        description="Description",
-        audio_url="https://example.com/audio.mp3",
-        audio_path="audio.mp3",
-        downsampled_audio_path="audio.wav",
-        raw_transcript_path="transcript.json",
-        clean_transcript_path=None,  # TRANSCRIBED
-    )
-
-    sample_podcast.episodes = [episode]
-    temp_db.save(sample_podcast)
-
-    results = temp_db.get_unprocessed_episodes(EpisodeState.TRANSCRIBED.value)
-    assert len(results) == 1
-    assert results[0][1].state == EpisodeState.TRANSCRIBED
-
-
-def test_find_unprocessed_returns_empty_for_unknown_state(temp_db):
-    """Test find_unprocessed() returns empty list for unknown state."""
-    results = temp_db.get_unprocessed_episodes("invalid_state")
-    assert results == []
-
-
-def test_find_unprocessed_returns_empty_when_all_processed(temp_db, sample_podcast):
-    """Test find_unprocessed() returns empty when all episodes are processed."""
-    episode = Episode(
-        id="660e8400-e29b-41d4-a716-446655440101",
-        external_id="guid-1",
-        title="Cleaned Episode",
-        description="Description",
-        audio_url="https://example.com/audio.mp3",
-        audio_path="audio.mp3",
-        downsampled_audio_path="audio.wav",
-        raw_transcript_path="transcript.json",
-        clean_transcript_path="cleaned.md",  # CLEANED (fully processed)
-    )
-
-    sample_podcast.episodes = [episode]
-    temp_db.save(sample_podcast)
-
-    # No episodes should match any unprocessed state
-    assert len(temp_db.get_unprocessed_episodes(EpisodeState.DISCOVERED.value)) == 0
-    assert len(temp_db.get_unprocessed_episodes(EpisodeState.DOWNLOADED.value)) == 0
-    assert len(temp_db.get_unprocessed_episodes(EpisodeState.DOWNSAMPLED.value)) == 0
-    assert len(temp_db.get_unprocessed_episodes(EpisodeState.TRANSCRIBED.value)) == 0
 
 
 # ============================================================================
@@ -988,7 +807,7 @@ def test_save_episodes_batch_insert(temp_db, sample_podcast):
     temp_db.save_episodes(episodes)
 
     # Verify both episodes saved
-    all_episodes = temp_db.get_episodes_by_podcast("https://example.com/feed.xml")
+    all_episodes = _episodes_of(temp_db, "https://example.com/feed.xml")
     assert len(all_episodes) == 2
 
 

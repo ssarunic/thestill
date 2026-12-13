@@ -332,7 +332,7 @@ class PostgresQueueManager:
         from the URL, so an episode that still has its ``audio_url`` SKIPS local
         download/downsample and starts at TRANSCRIBE; otherwise it starts at
         DOWNLOAD. ``run_full_pipeline=True`` keeps clean → summarize → entities
-        chaining after the first stage (see ``_maybe_enqueue_next_stage``).
+        chaining after the first stage (see ``TaskWorker._chain_successors``).
 
         Idempotent: returns ``False`` without enqueuing when the episode already
         has an active (pending/processing/retry) task for the chosen stage, so it
@@ -1004,33 +1004,6 @@ class PostgresQueueManager:
             logger.info("pruned_completed_feed_tasks", deleted=deleted, older_than_days=days)
         return deleted
 
-    def cleanup_old_tasks(self, days: int = 7) -> int:
-        """
-        Delete completed/failed/dead/superseded tasks older than specified days.
-
-        Args:
-            days: Delete tasks older than this many days
-
-        Returns:
-            Number of tasks deleted
-        """
-        cutoff = now_utc() - timedelta(days=days)
-        with connect(self.dsn) as conn:
-            cursor = conn.execute(
-                """
-                DELETE FROM tasks
-                WHERE status IN ('completed', 'failed', 'dead', 'superseded')
-                AND completed_at < %s
-                """,
-                (cutoff,),
-            )
-
-            deleted = cursor.rowcount
-            if deleted > 0:
-                logger.info(f"Cleaned up {deleted} old tasks")
-
-            return deleted
-
     def reset_stale_tasks(
         self,
         timeouts: StaleTimeouts,
@@ -1075,7 +1048,7 @@ class PostgresQueueManager:
 
         Called on startup. Spec #49 Layer 4 splits recovery by stage idempotency:
 
-        - **Idempotent stages** (``is_idempotent_stage`` — the user chain
+        - **Idempotent stages** (``_IDEMPOTENT_STAGES`` — the user chain
           download→summarize plus REFRESH_FEED) are reset to ``pending`` and
           RESUME. They re-run deterministically from durable upstream artifacts,
           so a restart mid-pipeline should pick up where it left off rather than
@@ -1670,47 +1643,6 @@ class PostgresQueueManager:
             heal_attempts=healed.heal_attempts if healed else None,
         )
         return healed
-
-    def cancel_retry(self, task_id: str) -> Optional[Task]:
-        """
-        Cancel a scheduled retry, marking the task as failed.
-
-        Spec #49: clears ``error_class`` (and the now-moot ``next_retry_at``) so
-        the auto-healer never resurrects a retry the user explicitly cancelled.
-        A ``retry_scheduled`` task can carry an 'infra' label from
-        ``schedule_retry``; without this, the healer — which requeues
-        ``status='failed'`` + ``error_class='infra'`` rows after a cooldown —
-        would silently re-queue it. Mirrors ``fail_task``.
-
-        Args:
-            task_id: ID of the task to cancel
-
-        Returns:
-            Updated Task object, or None if task not found or not in retry_scheduled status
-        """
-        now = now_utc()
-
-        with connect(self.dsn) as conn:
-            cursor = conn.execute(
-                """
-                UPDATE tasks
-                SET status = 'failed',
-                    error_message = COALESCE(last_error, 'Retry cancelled by user'),
-                    error_class = NULL,
-                    next_retry_at = NULL,
-                    completed_at = %s,
-                    updated_at = %s
-                WHERE id = %s AND status = 'retry_scheduled'
-                """,
-                (now, now, task_id),
-            )
-
-            if cursor.rowcount == 0:
-                logger.warning(f"Cannot cancel retry for task {task_id}: not found or not scheduled")
-                return None
-
-        logger.info(f"Task {task_id} retry cancelled")
-        return self.get_task(task_id)
 
     def bump_task(self, task_id: str) -> bool:
         """

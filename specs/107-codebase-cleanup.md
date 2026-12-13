@@ -1,8 +1,8 @@
 # Codebase Cleanup: Dead Code, Inert Flags, One-Off Tools and Duplication
 
-> **Status:** 🚧 Phases 0, 1, 3a and 3c done (2026-10-21, released in v1.29.1); Phases 2, 3b, 4–7 open
+> **Status:** 🚧 Phases 0, 1, 3a and 3c done (2026-10-21, released in v1.29.1); Phase 3b done (2026-12-13); Phases 2, 4–7 open
 > **Created:** 2026-10-21
-> **Updated:** 2026-10-21
+> **Updated:** 2026-12-13
 > **Priority:** Medium. One live prod bug (Phase 1) comes out of this audit. The rest is cost of carrying: about 3,500 lines of unused production code, flags that do nothing, and SQLite/Postgres twins that have already shipped three parity bugs.
 > **Author:** Product & Engineering
 > **Related:** [#42 robustness-and-failure-mode-hardening](42-robustness-and-failure-mode-hardening.md) (failure-mode catalogue: silent degradation, path drift), [#44 postgres](44-postgres-migration.md) (SQLite → Postgres cutover tools), [#53 eval-runs-and-summary-rubric](53-eval-runs-and-summary-rubric.md) (deprecated eval commands), [#64 legacy-account-claim](64-legacy-account-claim.md), [#81 live-wikidata-entity-linking](81-live-wikidata-entity-linking.md) (ReFinED removal), [#86 quality-feedback-loop](86-quality-feedback-loop.md) (ordering of #81 Phase 4), [#89 search-quality](89-search-quality.md) (parked reranker), [#92 resource-list-entities](92-resource-list-entities.md), [#99 top-chart-movement-and-topics](99-top-chart-movement-and-topics.md) (category seeder), [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (runtime settings).
@@ -512,9 +512,9 @@ Apply whichever option D3 picks for the reranker and entity leg,
 - [x] Phase 0: inventory appendix, endpoint evidence route, vulture comment fix
 - [x] Phase 1: DLQ retry-all on Postgres
 - [ ] Phase 2: ElevenLabs webhook pending-op cleanup
-- [ ] Phase 3: dead code (Python, frontend)
+- [x] Phase 3: dead code (Python, frontend)
   - [x] 3a: Python A.1 and A.2
-  - [ ] 3b: Python A.3 and A.4, with their tests
+  - [x] 3b: Python A.3 and A.4, with their tests
   - [x] 3c: frontend A.6
 - [ ] Phase 4: inert configuration and docs
 - [ ] Phase 5: PathManager output targets
@@ -662,7 +662,32 @@ means rewriting fixtures, so they may stay as test support:
 `scripts/backfill_feed_holes.py` also calls `save_episodes`; that script
 retires in Phase 7f.
 
-**`count_admins`: delete in Phase 3b.** It is on the user-directory
+**Phase 3b outcome (2026-12-13).** Every symbol in A.3 and A.4 was checked
+again on `origin/main` at `1c4aec1a` and deleted with its tests, except:
+
+- `delete_batch` stays. `QuoteShareService` now calls it to delete
+  withdrawn quote cards (spec 114), so it is live.
+- `registered_tools` stays. Since the audit, the connector check
+  (`unit/mcp/test_check_connector.py`) and the `/claude` guide test
+  (`unit/mcp/test_claude_guide.py`) read the scope table through it to pin
+  the script and the public guide to the real tool list. It is the public
+  accessor for a private table, used by three invariant tests.
+- `NullWikidataClient` and `NullWikipediaClient` were deleted, not moved to
+  `tests/`: their only users were tests of the null clients themselves.
+
+Deleting the listed symbols left five more with no caller, and they went in
+the same change: `get_episodes_with_undownloaded_transcript_links` and
+`get_podcast_for_episode` (podcast repositories; only `download_all_pending`
+and the feed manager's transaction cache used them), `jwt.get_token_expiry`
+(only `is_token_expiring_soon`), `PathManager.evaluation_file` (only
+`get_file_path`) and the `PathManager._feeds_file` attribute.
+
+Follow-up, not part of 3b: with `chat_completion_with_continuation` gone,
+every remaining caller passes `enable_continuation=False`, so the
+continuation loop inside the providers' `_create_completion` can no longer
+run. Removing it changes live functions, so it goes in its own PR.
+
+**`count_admins`: deleted in Phase 3b.** It is on the user-directory
 repositories, added in spec #104 on 2026-10-18. The last-admin guard it
 was meant for already exists: `revoke_admin` and the disable path call
 `set_admin(..., keep_an_active_admin=True)` (and the status update with the

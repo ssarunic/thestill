@@ -176,19 +176,6 @@ class PodcastFollowerRepository(ABC):
         pass
 
     @abstractmethod
-    def get_by_podcast(self, podcast_id: str) -> List[PodcastFollower]:
-        """
-        Get all followers of a podcast.
-
-        Args:
-            podcast_id: ID of the podcast
-
-        Returns:
-            List of PodcastFollower relationships
-        """
-        pass
-
-    @abstractmethod
     def count_by_podcast(self, podcast_id: str) -> int:
         """
         Count followers for a podcast.

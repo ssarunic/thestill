@@ -92,39 +92,3 @@ def decode_token(
     except jwt.InvalidTokenError as e:
         logger.debug(f"Invalid token: {e}")
         return None
-
-
-def get_token_expiry(token: str, secret_key: str, algorithm: str = "HS256") -> Optional[datetime]:
-    """
-    Extract expiry from a token **after verifying its signature**.
-
-    Safe to use for auth decisions.  Returns ``None`` for any token that fails
-    validation, including expired tokens.
-    """
-    payload = decode_token(token, secret_key, algorithm=algorithm)
-    return payload.exp if payload else None
-
-
-def is_token_expiring_soon(
-    token: str,
-    secret_key: str,
-    *,
-    algorithm: str = "HS256",
-    threshold_days: int = 7,
-) -> bool:
-    """
-    Check if a signed, valid token is within ``threshold_days`` of
-    its expiry. Used to drive silent refresh.
-
-    previously this function trusted unverified
-    ``exp`` claims, which let an attacker pretend their forged token
-    was fresh. Now we always verify the signature; an invalid or
-    already-expired token returns ``True`` so the caller refreshes
-    (or re-authenticates).
-    """
-    expiry = get_token_expiry(token, secret_key, algorithm=algorithm)
-    if not expiry:
-        return True  # Invalid, expired, or missing exp — refresh path.
-
-    threshold = datetime.now(timezone.utc) + timedelta(days=threshold_days)
-    return expiry <= threshold

@@ -268,17 +268,23 @@ def test_apply_status_and_save_never_lifts_it(env):
     assert stored.is_active and stored.tokens_valid_after == valid_after
 
 
-def test_set_admin_and_count_active_admins(env):
+def _active_admin_count(env, *users) -> int:
+    """Active admins among ``users``, read back from the repository."""
+    fresh = [env.users.get_by_id(u.id) for u in users]
+    return sum(1 for u in fresh if u.is_admin and u.status == UserStatus.ACTIVE)
+
+
+def test_set_admin_and_active_admin_status(env):
     a = env.add_user("a@example.com", is_admin=True)
     b = env.add_user("b@example.com")
-    assert env.directory.count_admins() == 1
+    assert _active_admin_count(env, a, b) == 1
     assert env.users.set_admin(b.id, True)
-    assert env.directory.count_admins() == 2
+    assert _active_admin_count(env, a, b) == 2
     # A suspended admin can't run the console, so doesn't count.
     env.users.apply_status(a.id, UserStatus.SUSPENDED, reason="x", changed_by=None, changed_at=NOW)
-    assert env.directory.count_admins() == 1
+    assert _active_admin_count(env, a, b) == 1
     assert env.users.set_admin(b.id, False)
-    assert env.directory.count_admins() == 0
+    assert _active_admin_count(env, a, b) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -522,7 +528,7 @@ def test_concurrent_demotions_keep_one_active_admin(env):
     for t in threads:
         t.join(timeout=30)
     assert sorted(outcomes) == ["ok", "refused"]
-    assert env.directory.count_admins() == 1
+    assert _active_admin_count(env, a, b) == 1
 
 
 def test_reinstating_needs_no_admin_guard(env):
@@ -530,7 +536,7 @@ def test_reinstating_needs_no_admin_guard(env):
     env.users.apply_status(
         a.id, UserStatus.ACTIVE, reason=None, changed_by=None, changed_at=NOW, keep_an_active_admin=True
     )
-    assert env.directory.count_admins() == 1
+    assert _active_admin_count(env, a) == 1
 
 
 def _inbox(env, user_id, episode_id, source):

@@ -113,22 +113,6 @@ class SqlitePendingOperationsRepository(PendingOperationsRepository):
                 (operation_id, provider, episode_id, json.dumps(payload), now, now),
             )
 
-    def update_payload(self, operation_id: str, payload: dict) -> None:
-        """Replace the payload JSON for an operation. No-op if missing.
-
-        Used when a transcriber needs to record state-change without
-        deleting+recreating (e.g. updating poll counters between waits).
-        """
-        with self._get_connection() as conn:
-            conn.execute(
-                """
-                UPDATE pending_transcription_operations
-                SET payload_json = ?, updated_at = ?
-                WHERE operation_id = ?
-                """,
-                (json.dumps(payload), _now_iso(), operation_id),
-            )
-
     def delete(self, operation_id: str) -> None:
         """Idempotent — no error if the row is missing.
 

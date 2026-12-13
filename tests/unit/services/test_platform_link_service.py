@@ -291,13 +291,6 @@ class TestResolution:
         assert outcome.linked == 1 and calls["lookup"]
         assert repo.upserts == []
 
-    def test_link_all_covers_every_podcast(self):
-        repo = FakeRepo([])
-        svc, _ = _service(repo)
-        outcomes = svc.link_all()
-        assert [r.podcast_id for r in outcomes] == ["pod-1"]
-        assert [o.platform for o in outcomes[0].outcomes] == ["apple", "spotify", "youtube"]
-
 
 class TestShowDiscovery:
     def test_search_accepted_only_on_feed_url_equality(self):

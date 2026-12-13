@@ -81,14 +81,14 @@ The pluggable storage backends are in the
   Checked file getters (path root-checked; all but `briefing_dir` also
   validate their slug or run id):
   `raw_transcript_file_with_podcast`,
-  `clean_transcript_file_with_podcast`, `external_transcript_file`,
+  `external_transcript_file`,
   `podcast_facts_file`, `episode_facts_file`, `debug_feed_file`,
   `briefing_dir`, `sync_track_file`, `quote_card_file`, `corpus_entity_file`,
-  `evaluation_run_dir`. `feeds_file` takes no argument.
+  `evaluation_run_dir`.
   Flat file getters that join a caller-supplied filename unchecked:
   `original_audio_file`, `downsampled_audio_file`, `raw_transcript_file`,
-  `clean_transcript_file`, `summary_file`, `evaluation_file`.
-  Helpers: `ensure_directories_exist`, `file_exists`, `get_file_path`,
+  `clean_transcript_file`, `summary_file`.
+  Helpers: `ensure_directories_exist`,
   `to_relative` (bridge to `FileStorage` keys), `require_file_exists`.
 - `audio_integrity.py:assert_audio_file` and `InvalidAudioFile` - check the
   file's magic bytes against an allow-list (mp3, aac-adts, wav, ogg, flac,
@@ -150,7 +150,7 @@ The pluggable storage backends are in the
 ### Auth tokens
 
 - `jwt.py` - `create_access_token` (includes a `jti`), `decode_token` (returns
-  `TokenPayload` or `None`), `get_token_expiry`, `is_token_expiring_soon`.
+  `TokenPayload` or `None`).
 - `unsubscribe_token.py` - `make_unsubscribe_token` and
   `verify_unsubscribe_token`: HMAC-SHA256 tokens, deliberately not JWTs.
   Each takes a `purpose` (`BRIEFING_PURPOSE`, the default, or
@@ -202,8 +202,7 @@ The pluggable storage backends are in the
   `normalize_language_code`, `resolve_language_spec`.
 - `podcast_categories.py` - `APPLE_PODCAST_TAXONOMY`, `APPLE_GENRE_IDS` and
   `VALID_CATEGORIES`, loaded from `podcast_categories.json`. Helpers:
-  `validate_category` (returns `ValidatedCategory`), `normalize_category_name`,
-  `is_valid_category`, `is_valid_subcategory`, `get_subcategories`.
+  `validate_category` (returns `ValidatedCategory`), `normalize_category_name`.
 
 ### Classifiers and miscellaneous
 
@@ -278,10 +277,9 @@ The pluggable storage backends are in the
   stay under `storage_path`; otherwise `ValueError` is raised
   (`path_manager.py:PathManager._assert_inside_root`).
 - The flat getters `original_audio_file`, `downsampled_audio_file`,
-  `raw_transcript_file`, `clean_transcript_file`, `summary_file` and
-  `evaluation_file` (and `get_file_path`, which dispatches to them) join the
+  `raw_transcript_file`, `clean_transcript_file` and `summary_file` join the
   caller's filename onto their directory with no slug or root check
-  (`path_manager.py:288-386, 419-429`). Callers must pass trusted, stored
+  (`path_manager.py:PathManager`). Callers must pass trusted, stored
   filenames.
 - `path_manager.py:PathManager.to_relative` raises `StoragePathError` for a
   path outside the root. That error is fatal and is never retried.
@@ -322,9 +320,7 @@ The pluggable storage backends are in the
   access logs (`log_safety.py:redact_capability_path`).
 - `prompt_safety.py:wrap_untrusted` strips any embedded `<<<UNTRUSTED_`
   sentinels before fencing the content.
-- `jwt.py:is_token_expiring_soon` always verifies the signature, and returns
-  `True` for an invalid or expired token. `jwt.py:decode_token` returns `None`
-  rather than raising.
+- `jwt.py:decode_token` returns `None` rather than raising.
 - `unsubscribe_token.py:verify_unsubscribe_token` uses `hmac.compare_digest`.
   Every failure returns `None`, and the token never expires.
   `unsubscribe_token.py:make_unsubscribe_token` requires a non-empty secret.

@@ -133,7 +133,3 @@ class UserDirectoryRepository(ABC):
     @abstractmethod
     def emails_by_id(self, user_ids: Sequence[str]) -> Dict[str, str]:
         """``{user_id: email}`` for the ids that exist, in one query."""
-
-    @abstractmethod
-    def count_admins(self) -> int:
-        """Active admins — so the last one can't be demoted or disabled."""

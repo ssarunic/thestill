@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from thestill.core.wikidata_client import NullWikidataClient, WikidataClient, _extract_p31_qids, _parse_entity_payload
+from thestill.core.wikidata_client import WikidataClient, _extract_p31_qids, _parse_entity_payload
 from thestill.models.enrichment import EnrichmentUnavailable
 
 
@@ -152,9 +152,6 @@ class TestFetchSuperclasses:
         ):
             assert WikidataClient().fetch_superclasses("Q15105893") == []
 
-    def test_null_client_has_no_superclasses(self):
-        assert NullWikidataClient().fetch_superclasses("Q15105893") == []
-
 
 def _facts_payload(qid: str) -> dict:
     """A richer ``Special:EntityData`` payload for fetch_facts tests."""
@@ -284,15 +281,3 @@ class TestFetchLabels:
         ):
             with pytest.raises(EnrichmentUnavailable):
                 client.fetch_labels(["Q5"])
-
-
-class TestNullClient:
-    def test_returns_empty_for_any_qid(self):
-        client = NullWikidataClient()
-        assert client.fetch_p31("Q317521") == []
-        assert client.fetch_p31("") == []
-
-    def test_facts_and_labels_are_noops(self):
-        client = NullWikidataClient()
-        assert client.fetch_facts("Q317521") is None
-        assert client.fetch_labels(["Q5"]) == {}

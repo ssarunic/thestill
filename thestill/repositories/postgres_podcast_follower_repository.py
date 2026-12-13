@@ -170,20 +170,6 @@ class PostgresPodcastFollowerRepository(PodcastFollowerRepository):
             ).fetchall()
             return [self._row_to_follower(row) for row in rows]
 
-    def get_by_podcast(self, podcast_id: str) -> List[PodcastFollower]:
-        """Get all followers of a podcast."""
-        with connect(self.dsn) as conn:
-            rows = conn.execute(
-                """
-                SELECT id, user_id, podcast_id, created_at
-                FROM podcast_followers
-                WHERE podcast_id = %s
-                ORDER BY created_at DESC
-                """,
-                (podcast_id,),
-            ).fetchall()
-            return [self._row_to_follower(row) for row in rows]
-
     def count_by_podcast(self, podcast_id: str) -> int:
         """Count followers for a podcast."""
         with connect(self.dsn) as conn:

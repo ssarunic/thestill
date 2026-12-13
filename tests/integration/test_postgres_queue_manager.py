@@ -464,20 +464,6 @@ class TestHealPath:
         _backdate_completed(task.id, 60)
         assert qm.find_healable_tasks(cooldown=timedelta(minutes=10), max_heal_attempts=2) == []
 
-    def test_cancel_retry_clears_infra_class_so_healer_skips(self, qm):
-        task = qm.add_task(episode_id=EPISODE_ID, stage=TaskStage.TRANSCRIBE)
-        qm.schedule_retry(task.id, "Failed to connect: [Errno 8] nodename", error_class="infra")
-        assert qm.get_task(task.id).status == TaskStatus.RETRY_SCHEDULED
-
-        cancelled = qm.cancel_retry(task.id)
-        assert cancelled is not None
-        assert cancelled.status == TaskStatus.FAILED
-        assert cancelled.error_class is None
-        assert cancelled.next_retry_at is None
-
-        _backdate_completed(task.id, 60)
-        assert qm.find_healable_tasks(cooldown=timedelta(minutes=10), max_heal_attempts=2) == []
-
     def test_mark_dead_defaults_to_fatal_class(self, qm):
         task = qm.add_task(episode_id=EPISODE_ID, stage=TaskStage.DOWNSAMPLE)
         qm.mark_dead(task.id, "corrupt audio")
@@ -613,19 +599,6 @@ class TestBookkeeping:
         assert retried.status == TaskStatus.PENDING
         assert retried.retry_count == 0
         assert retried.error_message is None
-
-    def test_cleanup_old_tasks(self, qm):
-        old = qm.add_task(episode_id=EPISODE_IDS[0], stage=TaskStage.DOWNLOAD)
-        qm.get_next_task()
-        qm.complete_task(old.id)
-        _backdate_completed(old.id, 60 * 24 * 10)  # 10 days old
-        fresh = qm.add_task(episode_id=EPISODE_IDS[1], stage=TaskStage.DOWNLOAD)
-        qm.get_next_task()
-        qm.complete_task(fresh.id)
-
-        assert qm.cleanup_old_tasks(days=7) == 1
-        assert qm.get_task(old.id) is None
-        assert qm.get_task(fresh.id) is not None
 
     def test_get_active_tasks_and_sum_duration(self, qm):
         pend = qm.add_task(episode_id=EPISODE_IDS[0], stage=TaskStage.DOWNLOAD)

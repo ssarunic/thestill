@@ -30,7 +30,7 @@ inside the data dir).
 
 import re
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from .exceptions import StoragePathError
 
@@ -142,7 +142,6 @@ class PathManager:
         self._corpus_persons = "persons"
         self._corpus_companies = "companies"
         self._corpus_topics = "topics"
-        self._feeds_file = "feeds.json"
 
     def _assert_inside_root(self, path: Path) -> Path:
         """Resolve ``path`` and refuse if it escapes ``storage_path``.
@@ -372,22 +371,6 @@ class PathManager:
         """
         return self.clean_transcripts_dir() / filename
 
-    def clean_transcript_file_with_podcast(self, podcast_slug: str, episode_filename: str) -> Path:
-        """
-        Get full path to a cleaned transcript file in a podcast subdirectory.
-
-        Uses podcast subdirectory structure to organize transcripts by podcast.
-
-        Args:
-            podcast_slug: Slugified podcast title
-            episode_filename: Filename of the cleaned transcript (e.g., "episode-slug_hash_cleaned.md")
-
-        Returns:
-            Full path: clean_transcripts/{podcast_slug}/{episode_filename}
-        """
-        _validate_slug(podcast_slug, name="podcast_slug")
-        return self._assert_inside_root(self.clean_transcripts_dir() / podcast_slug / episode_filename)
-
     def summary_file(self, filename: str) -> Path:
         """
         Get full path to a summary file.
@@ -430,18 +413,6 @@ class PathManager:
         """
         _validate_slug(podcast_slug, name="podcast_slug")
         return self._assert_inside_root(self.external_transcripts_dir() / podcast_slug)
-
-    def evaluation_file(self, filename: str) -> Path:
-        """
-        Get full path to an evaluation file.
-
-        Args:
-            filename: Name of the evaluation file
-
-        Returns:
-            Full path to the evaluation file in evaluations directory
-        """
-        return self.evaluations_dir() / filename
 
     def evaluation_runs_dir(self) -> Path:
         """Get path to the append-only eval runs directory (spec #53)."""
@@ -506,15 +477,6 @@ class PathManager:
         _validate_slug(podcast_slug, name="podcast_slug")
         return self._assert_inside_root(self.debug_feeds_dir() / f"{podcast_slug}.xml")
 
-    def feeds_file(self) -> Path:
-        """
-        Get full path to the feeds.json metadata file.
-
-        Returns:
-            Full path to feeds.json
-        """
-        return self.storage_path / self._feeds_file
-
     # Utility methods
 
     def ensure_directories_exist(self):
@@ -544,67 +506,6 @@ class PathManager:
 
         for directory in directories:
             directory.mkdir(parents=True, exist_ok=True)
-
-    def file_exists(self, directory_type: str, filename: Optional[str] = None) -> bool:
-        """
-        Check if a file or directory exists.
-
-        Args:
-            directory_type: Type of directory ('original_audio', 'downsampled_audio',
-                           'raw_transcripts', 'clean_transcripts', 'summaries', 'evaluations',
-                           'podcast_facts', 'episode_facts')
-            filename: Optional filename to check within the directory
-
-        Returns:
-            True if the file/directory exists, False otherwise
-        """
-        dir_map = {
-            "original_audio": self.original_audio_dir(),
-            "downsampled_audio": self.downsampled_audio_dir(),
-            "raw_transcripts": self.raw_transcripts_dir(),
-            "clean_transcripts": self.clean_transcripts_dir(),
-            "summaries": self.summaries_dir(),
-            "evaluations": self.evaluations_dir(),
-            "podcast_facts": self.podcast_facts_dir(),
-            "episode_facts": self.episode_facts_dir(),
-        }
-
-        if directory_type not in dir_map:
-            raise ValueError(f"Unknown directory type: {directory_type}")
-
-        directory = dir_map[directory_type]
-
-        if filename:
-            return (directory / filename).exists()
-        else:
-            return directory.exists()
-
-    def get_file_path(self, directory_type: str, filename: str) -> Path:
-        """
-        Generic method to get a file path for any directory type.
-
-        Args:
-            directory_type: Type of directory ('original_audio', 'downsampled_audio', etc.)
-            filename: Name of the file
-
-        Returns:
-            Full path to the file
-        """
-        file_map = {
-            "original_audio": self.original_audio_file,
-            "downsampled_audio": self.downsampled_audio_file,
-            "raw_transcripts": self.raw_transcript_file,
-            "clean_transcripts": self.clean_transcript_file,
-            "summaries": self.summary_file,
-            "evaluations": self.evaluation_file,
-            "podcast_facts": self.podcast_facts_file,
-            "episode_facts": self.episode_facts_file,
-        }
-
-        if directory_type not in file_map:
-            raise ValueError(f"Unknown directory type: {directory_type}")
-
-        return file_map[directory_type](filename)
 
     def to_relative(self, absolute: Path) -> str:
         """Convert an absolute path produced by this PathManager into a

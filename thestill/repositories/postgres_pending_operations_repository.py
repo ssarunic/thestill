@@ -83,18 +83,6 @@ class PostgresPendingOperationsRepository(PendingOperationsRepository):
                 (operation_id, provider, episode_id, Jsonb(payload), now, now),
             )
 
-    def update_payload(self, operation_id: str, payload: dict) -> None:
-        """Replace the payload for an operation. No-op if missing."""
-        with connect(self.dsn) as conn:
-            conn.execute(
-                """
-                UPDATE pending_transcription_operations
-                SET payload_json = %s, updated_at = %s
-                WHERE operation_id = %s
-                """,
-                (Jsonb(payload), datetime.now(timezone.utc), operation_id),
-            )
-
     def delete(self, operation_id: str) -> None:
         """Idempotent — no error if the row is missing."""
         with connect(self.dsn) as conn:

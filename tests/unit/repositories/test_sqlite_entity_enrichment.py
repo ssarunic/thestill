@@ -1,6 +1,6 @@
 """Spec #45 Tier 0 — entity_enrichment persistence + read-path tests.
 
-Verifies ``upsert_enrichment`` / ``get_enrichment`` round-trip, the
+Verifies ``upsert_enrichment`` round-trip (read back via ``get_entity_summary``), the
 ``entity_ids_needing_enrichment`` staleness gating, reindex survival
 (enrichment is keyed by entity, not episode), and that
 ``get_entity_summary`` surfaces enrichment + ``most_discussed_on``.
@@ -19,6 +19,12 @@ from thestill.models.enrichment import EnrichmentStatus, EntityAffiliation, Enti
 from thestill.models.entities import EntityRecord, EntityType
 from thestill.repositories.sqlite_entity_repository import SqliteEntityRepository
 from thestill.repositories.sqlite_podcast_repository import SqlitePodcastRepository
+
+
+def _stored_enrichment(repo, entity_id: str):
+    """The enrichment as production reads it: through ``get_entity_summary``."""
+    summary = repo.get_entity_summary(entity_id)
+    return summary["enrichment"] if summary else None
 
 
 @pytest.fixture
@@ -109,7 +115,7 @@ class TestRoundTrip:
     def test_upsert_then_get(self, repo_env):
         repo, _ = repo_env
         repo.upsert_enrichment(_sample_enrichment())
-        got = repo.get_enrichment("person:elon-musk")
+        got = _stored_enrichment(repo, "person:elon-musk")
         assert got is not None
         assert got.headline == "business magnate"
         assert got.image_url.endswith("?width=400")
@@ -120,7 +126,7 @@ class TestRoundTrip:
 
     def test_get_missing_returns_none(self, repo_env):
         repo, _ = repo_env
-        assert repo.get_enrichment("person:nobody") is None
+        assert _stored_enrichment(repo, "person:nobody") is None
 
     def test_failed_reupsert_preserves_prior_content(self, repo_env):
         # Spec #42 FM-1: a re-run that FAILED transiently must not wipe the
@@ -141,7 +147,7 @@ class TestRoundTrip:
         )
         repo.upsert_enrichment(failed)
 
-        got = repo.get_enrichment("person:elon-musk")
+        got = _stored_enrichment(repo, "person:elon-musk")
         # Content survives...
         assert got.image_url is not None and "Musk.jpg" in got.image_url
         assert got.headline == "business magnate"
@@ -174,7 +180,7 @@ class TestRoundTrip:
                 retry_after=datetime.now(timezone.utc) + timedelta(hours=6),
             )
         )
-        got = repo.get_enrichment("person:elon-musk")
+        got = _stored_enrichment(repo, "person:elon-musk")
         assert got.image_url == "https://upload.wikimedia.org/wp.jpg"
         assert got.image_attribution == "Wikipedia"
 
@@ -189,7 +195,7 @@ class TestRoundTrip:
             wikipedia_status=EnrichmentStatus.EMPTY,
         )
         repo.upsert_enrichment(empty)
-        got = repo.get_enrichment("person:elon-musk")
+        got = _stored_enrichment(repo, "person:elon-musk")
         assert got.image_url is None
         assert got.headline is None
         assert got.facts == []
@@ -198,11 +204,11 @@ class TestRoundTrip:
         repo, _ = repo_env
         first = _sample_enrichment()
         repo.upsert_enrichment(first)
-        original_created = repo.get_enrichment("person:elon-musk").created_at
+        original_created = _stored_enrichment(repo, "person:elon-musk").created_at
 
         updated = _sample_enrichment(headline="updated headline")
         repo.upsert_enrichment(updated)
-        got = repo.get_enrichment("person:elon-musk")
+        got = _stored_enrichment(repo, "person:elon-musk")
         assert got.headline == "updated headline"
         assert got.created_at == original_created  # created_at not clobbered
 
@@ -269,7 +275,7 @@ class TestReindexSurvival:
         # by entity_id and must be untouched (like mention_overrides).
         repo.delete_mentions_for_episode(ids["e1"])
         repo.delete_mentions_for_episode(ids["e2"])
-        assert repo.get_enrichment("person:elon-musk") is not None
+        assert _stored_enrichment(repo, "person:elon-musk") is not None
 
 
 class TestSummaryIntegration:

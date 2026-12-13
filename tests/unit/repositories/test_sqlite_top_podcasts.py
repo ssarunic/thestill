@@ -285,34 +285,6 @@ class TestSmartRefresh:
 # ---------------------------------------------------------------------------
 
 
-class TestIsTopPodcastInRegion:
-    def test_returns_true_for_charted_podcast_in_correct_region(self, repo_with_charts):
-        build, _ = repo_with_charts
-        repo = build({"us": [_entry("A", "https://e/a", 1)]})
-        assert repo.is_top_podcast_in_region("https://e/a", "us") is True
-
-    def test_returns_false_for_charted_podcast_in_other_region(self, repo_with_charts):
-        build, _ = repo_with_charts
-        repo = build({"us": [_entry("A", "https://e/a", 1)]})
-        assert repo.is_top_podcast_in_region("https://e/a", "gb") is False
-
-    def test_returns_false_for_unknown_url(self, repo_with_charts):
-        build, _ = repo_with_charts
-        repo = build({"us": [_entry("A", "https://e/a", 1)]})
-        assert repo.is_top_podcast_in_region("https://e/nope", "us") is False
-
-    def test_region_lookup_is_case_insensitive(self, repo_with_charts):
-        build, _ = repo_with_charts
-        repo = build({"us": [_entry("A", "https://e/a", 1)]})
-        assert repo.is_top_podcast_in_region("https://e/a", "US") is True
-
-    def test_handles_none_and_empty_inputs(self, repo_with_charts):
-        build, _ = repo_with_charts
-        repo = build({"us": [_entry("A", "https://e/a", 1)]})
-        assert repo.is_top_podcast_in_region("", "us") is False
-        assert repo.is_top_podcast_in_region("https://e/a", "") is False
-
-
 class TestGetTopPodcasts:
     def test_returns_rows_ordered_by_rank(self, repo_with_charts):
         build, _ = repo_with_charts

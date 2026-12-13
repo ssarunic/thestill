@@ -334,36 +334,6 @@ def test_wikipedia_search_with_no_pages_is_empty_and_a_failure_raises():
 # --- one-QID lookup ------------------------------------------------------------
 
 
-def _lookup(payload=None, status=200):
-    with patch("thestill.core.wikidata_client.requests.get", return_value=_response(status, payload)):
-        return WikidataClient().lookup_entity("Q214801", language="en")
-
-
-def test_lookup_returns_label_description_and_aliases():
-    payload = {
-        "entities": {
-            "Q214801": {
-                "labels": {"en": {"value": "The Truman Show"}},
-                "descriptions": {"en": {"value": "1998 film"}},
-                "aliases": {"en": [{"value": "Truman Show"}, {"value": "The Truman Show (film)"}]},
-            }
-        }
-    }
-    hit = _lookup(payload)
-    assert (hit.qid, hit.label, hit.description) == ("Q214801", "The Truman Show", "1998 film")
-    assert hit.aliases == ("Truman Show", "The Truman Show (film)")
-
-
-def test_lookup_of_a_missing_or_malformed_qid_is_none():
-    assert _lookup({"entities": {"Q214801": {"missing": ""}}}) is None
-    assert WikidataClient().lookup_entity("not-a-qid") is None
-
-
-def test_lookup_failure_raises():
-    with pytest.raises(WikidataUnavailable):
-        _lookup(status=500)
-
-
 def test_disambiguation_pages_are_never_candidates():
     hits = [
         WikidataSearchHit("Q1", "Chip", "Wikimedia disambiguation page"),

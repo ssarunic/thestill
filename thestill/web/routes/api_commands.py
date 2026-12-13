@@ -1058,7 +1058,7 @@ def run_pipeline(
 
     # Build metadata. ``target_state`` is only included when the caller
     # explicitly pinned an early-stop — omitting it tells the worker's
-    # ``_maybe_enqueue_next_stage`` to chain all the way through the
+    # ``_chain_successors`` to chain all the way through the
     # entity branch.
     metadata: dict = {
         "run_full_pipeline": True,

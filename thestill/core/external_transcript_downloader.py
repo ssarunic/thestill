@@ -20,7 +20,7 @@ Downloads external transcripts from RSS feeds in all available formats
 These transcripts are stored separately from locally-generated transcripts.
 """
 
-from typing import TYPE_CHECKING, Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, Optional
 
 import requests
 from structlog import get_logger
@@ -184,50 +184,3 @@ class ExternalTranscriptDownloader:
 
         logger.debug(f"Saved transcript to {file_path}")
         return str(file_path)
-
-    def download_all_pending(
-        self,
-        podcast_id: Optional[str] = None,
-        max_episodes: Optional[int] = None,
-    ) -> int:
-        """
-        Download transcripts for all episodes with pending transcript links.
-
-        Args:
-            podcast_id: Optional podcast UUID to filter by
-            max_episodes: Optional limit on number of episodes to process
-
-        Returns:
-            Number of episodes processed
-        """
-        # Get episodes with undownloaded transcript links
-        episodes_with_links = self.repository.get_episodes_with_undownloaded_transcript_links(podcast_id)
-
-        if not episodes_with_links:
-            logger.info("No episodes with pending transcript downloads")
-            return 0
-
-        # Apply limit if set
-        if max_episodes:
-            episodes_with_links = episodes_with_links[:max_episodes]
-
-        logger.info(f"Downloading transcripts for {len(episodes_with_links)} episode(s)")
-
-        processed = 0
-        for episode, links in episodes_with_links:
-            # We need the podcast slug - get it from the first link's path if already downloaded
-            # or query it separately
-            # For now, we'll need to get the podcast info
-            podcast = self.repository.get_podcast_for_episode(episode.id)
-            if not podcast:
-                logger.warning(f"Could not find podcast for episode {episode.id}")
-                continue
-
-            self.download_all_for_episode(
-                episode_id=episode.id,
-                podcast_slug=podcast.slug,
-                episode_slug=episode.slug,
-            )
-            processed += 1
-
-        return processed

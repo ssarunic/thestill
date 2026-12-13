@@ -86,7 +86,3 @@ class PostgresUserDirectoryRepository(UserDirectoryRepository):
         with connect(self.dsn) as conn:
             rows = conn.execute("SELECT id, email FROM users WHERE id = ANY(%s::uuid[])", (ids,)).fetchall()
         return {as_str(row["id"]): row["email"] for row in rows}
-
-    def count_admins(self) -> int:
-        with connect(self.dsn) as conn:
-            return conn.execute("SELECT COUNT(*) AS n FROM users WHERE is_admin AND status = 'active'").fetchone()["n"]

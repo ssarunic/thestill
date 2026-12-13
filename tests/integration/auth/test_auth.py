@@ -33,7 +33,7 @@ from thestill.models.user import TokenPayload, User
 from thestill.repositories.sqlite_user_repository import SqliteUserRepository
 from thestill.services.auth_service import DEFAULT_USER_EMAIL, DEFAULT_USER_NAME, AuthService
 from thestill.utils.config import Config
-from thestill.utils.jwt import create_access_token, decode_token, get_token_expiry, is_token_expiring_soon
+from thestill.utils.jwt import create_access_token, decode_token
 
 
 class TestUserModel:
@@ -139,56 +139,6 @@ class TestJwtUtilities:
         payload = decode_token(token, "secret")
 
         assert payload is None
-
-    def test_get_token_expiry(self):
-        """get_token_expiry extracts expiry from a signed, valid token."""
-        token = create_access_token("user-123", "secret", expires_days=30)
-
-        expiry = get_token_expiry(token, "secret")
-
-        assert expiry is not None
-        assert expiry > datetime.now(timezone.utc)
-        # Should be approximately 30 days from now
-        expected = datetime.now(timezone.utc) + timedelta(days=30)
-        assert abs((expiry - expected).total_seconds()) < 60  # Within 1 minute
-
-    def test_get_token_expiry_invalid_token(self):
-        """get_token_expiry returns None for invalid token."""
-        expiry = get_token_expiry("not-a-valid-token", "secret")
-
-        assert expiry is None
-
-    def test_get_token_expiry_wrong_secret(self):
-        """get_token_expiry must reject tokens signed with a different key."""
-        token = create_access_token("user-123", "secret", expires_days=30)
-
-        expiry = get_token_expiry(token, "wrong-secret")
-
-        assert expiry is None
-
-    def test_is_token_expiring_soon_false(self):
-        """is_token_expiring_soon returns False for fresh token."""
-        token = create_access_token("user-123", "secret", expires_days=30)
-
-        result = is_token_expiring_soon(token, "secret", threshold_days=7)
-
-        assert result is False
-
-    def test_is_token_expiring_soon_true(self):
-        """is_token_expiring_soon returns True for near-expiry token."""
-        # Create token expiring in 3 days
-        token = create_access_token("user-123", "secret", expires_days=3)
-
-        result = is_token_expiring_soon(token, "secret", threshold_days=7)
-
-        assert result is True
-
-    def test_is_token_expiring_soon_forged_expiry(self):
-        """Unverified tokens cannot pretend to be fresh (spec #25, item 2.2)."""
-        import jwt as _jwt
-
-        forged = _jwt.encode({"sub": "x", "exp": 9999999999}, "wrong-secret", algorithm="HS256")
-        assert is_token_expiring_soon(forged, "secret", threshold_days=7) is True
 
 
 class TestSqliteUserRepository:

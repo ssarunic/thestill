@@ -898,29 +898,6 @@ def test_pg_empty_categories_resolve_gracefully():
     assert got.primary_subcategory is None
 
 
-@pytest.mark.skipif(not PG_OK, reason="Postgres not reachable — set TEST_DATABASE_URL")
-def test_pg_get_podcast_for_episode():
-    """PG-only: the SQLite original under-projects columns and crashes
-    (latent bug); the port selects the full column list and works."""
-    import psycopg
-
-    from thestill.repositories.postgres_schema import ensure_schema
-
-    ensure_schema(PG_DSN)
-    with psycopg.connect(PG_DSN) as conn:
-        conn.execute(f"TRUNCATE {_PG_TABLES} CASCADE")
-    repo = _PgRepo(PG_DSN)
-    p = _mk_podcast()
-    e = _mk_episode()
-    p.episodes = [e]
-    repo.save(p)
-    got = repo.get_podcast_for_episode(e.id)
-    assert got is not None
-    assert got.id == p.id
-    assert [x.external_id for x in got.episodes] == [e.external_id]
-    assert repo.get_podcast_for_episode(str(uuid.uuid4())) is None
-
-
 # ---------------------------------------------------------------------------
 # Top podcasts (chart) — seeded via direct SQL on both backends
 # ---------------------------------------------------------------------------
@@ -1004,13 +981,6 @@ def test_top_podcasts_chart_queries(repo):
 
     assert repo.get_top_podcasts("", limit=5) == []
     assert len(repo.get_top_podcasts(region, limit=2)) == 2
-
-    # Region gate for the free tier (case-insensitive region).
-    assert repo.is_top_podcast_in_region(rss_urls[0], region) is True
-    assert repo.is_top_podcast_in_region(rss_urls[0], region.upper()) is True
-    assert repo.is_top_podcast_in_region("https://p1.test/none.xml", region) is False
-    assert repo.is_top_podcast_in_region("", region) is False
-    assert repo.is_top_podcast_in_region(rss_urls[0], "") is False
 
 
 def test_top_podcasts_following_join(repo):

@@ -721,52 +721,6 @@ def test_list_episode_ids_in_window_empty_states_returns_empty(env):
 
 
 # ---------------------------------------------------------------------------
-# count_imports_for_user_since (quota plumbing)
-# ---------------------------------------------------------------------------
-def test_count_imports_only_counts_import_source(env):
-    user = env.add_user("alice@example.com")
-    podcast = env.add_podcast("p1")
-    ep1 = env.add_episode(podcast, "ep1")
-    ep2 = env.add_episode(podcast, "ep2")
-
-    env.repo.insert_many([_entry(user, ep1, source="follow_new"), _entry(user, ep2, source="import")])
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
-    assert env.repo.count_imports_for_user_since(user, since) == 1
-
-
-def test_count_imports_respects_window_inclusive_since(env):
-    user = env.add_user("alice@example.com")
-    podcast = env.add_podcast("p1")
-    ep_old = env.add_episode(podcast, "old")
-    ep_edge = env.add_episode(podcast, "edge")
-    ep_new = env.add_episode(podcast, "new")
-
-    now = datetime.now(timezone.utc)
-    since = now - timedelta(hours=24)
-    env.repo.insert_many(
-        [
-            _entry(user, ep_old, source="import", delivered_at=now - timedelta(hours=48)),
-            _entry(user, ep_edge, source="import", delivered_at=since),  # >= is inclusive
-            _entry(user, ep_new, source="import", delivered_at=now - timedelta(minutes=10)),
-        ]
-    )
-    assert env.repo.count_imports_for_user_since(user, since) == 2
-
-
-def test_count_imports_is_per_user(env):
-    alice = env.add_user("alice@example.com")
-    bob = env.add_user("bob@example.com")
-    podcast = env.add_podcast("p1")
-    ep_a = env.add_episode(podcast, "a")
-    ep_b = env.add_episode(podcast, "b")
-
-    env.repo.insert_many([_entry(alice, ep_a, source="import"), _entry(bob, ep_b, source="import")])
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
-    assert env.repo.count_imports_for_user_since(alice, since) == 1
-    assert env.repo.count_imports_for_user_since(bob, since) == 1
-
-
-# ---------------------------------------------------------------------------
 # backfill_existing_followers
 # ---------------------------------------------------------------------------
 def _seed_backfill_world(env):
@@ -1060,21 +1014,6 @@ def test_list_arriving_is_empty_for_a_user_who_follows_nothing(env):
     _seed_arriving(env)
     bob = env.add_user("bob@example.com")
     assert env.repo.list_arriving(bob, limit=10) == ([], 0)
-
-
-def test_count_imports_counts_import_and_ad_hoc_only(env):
-    user = env.add_user("alice@example.com")
-    podcast = env.add_podcast("p1")
-    eps = [env.add_episode(podcast, f"ep{i}") for i in range(3)]
-    env.repo.insert_many(
-        [
-            _entry(user, eps[0], source="follow_new"),
-            _entry(user, eps[1], source="import"),
-            _entry(user, eps[2], source="ad_hoc"),
-        ]
-    )
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
-    assert env.repo.count_imports_for_user_since(user, since) == 2
 
 
 # ---------------------------------------------------------------------------

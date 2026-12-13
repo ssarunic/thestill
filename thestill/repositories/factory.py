@@ -315,20 +315,6 @@ def make_repositories(config: "Config") -> RepositoryBundle:
     )
 
 
-def make_user_repository(config: "Config") -> UserRepository:
-    """Return just the configured user repository (kept for callers that
-    only need auth; prefers the bundle for full wiring)."""
-    if uses_postgres(config):
-        _ensure_pg_schema(config.database_url, config)
-        from .postgres_user_repository import PostgresUserRepository
-
-        return PostgresUserRepository(config.database_url)
-
-    from .sqlite_user_repository import SqliteUserRepository
-
-    return SqliteUserRepository(db_path=config.database_path)
-
-
 def make_search_backend(config: "Config", embedding_model: Any) -> Any:
     """Return the configured SearchBackend (pgvector or sqlite-vec)."""
     options = _rerank_options(config)

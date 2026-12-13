@@ -427,10 +427,6 @@ class EntityRepository(ABC):
         """
 
     @abstractmethod
-    def count_mentions_for_episode(self, episode_id: str) -> int:
-        """Diagnostic count of mentions for one episode."""
-
-    @abstractmethod
     def list_pending_mentions(
         self,
         *,
@@ -635,10 +631,6 @@ class EntityRepository(ABC):
         """
 
     @abstractmethod
-    def get_enrichment(self, entity_id: str) -> Optional[EntityEnrichment]:
-        """The stored enrichment for an entity, or ``None``."""
-
-    @abstractmethod
     def get_entity_image_urls(self, entity_ids: Sequence[str]) -> Dict[str, str]:
         """``{entity_id: image_url}`` for the given entities that have an
         enrichment image (spec #94 avatars); entities without one are absent."""
@@ -806,10 +798,6 @@ class EntityRepository(ABC):
         case-insensitive on surface; episode-scoped beats global;
         newest wins. Row as dict, or ``None``.
         """
-
-    @abstractmethod
-    def list_overrides(self, *, limit: int = 200) -> List[dict]:
-        """Most recent overrides, newest first."""
 
     @abstractmethod
     def get_mention(self, mention_id: int) -> Optional[EntityMention]:

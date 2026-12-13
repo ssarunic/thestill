@@ -224,8 +224,7 @@ rate is well under the 3500 PUT / 5500 GET per-prefix-per-second ceiling.
 
 When `STORAGE_BACKEND=s3`, the web layer can serve audio via S3
 presigned URLs (no proxying through FastAPI). This work is part of
-spec #35 Phase 4 — not yet wired up. Today, the local backend's
-`get_public_url` returns `None` and the audio endpoint streams the file
+spec #35 Phase 4 — not yet wired up. Today the audio endpoint streams the file
 through the application.
 
 ## Migrating from local to S3

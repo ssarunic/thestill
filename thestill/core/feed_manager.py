@@ -15,7 +15,6 @@
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
@@ -120,77 +119,10 @@ class PodcastFeedManager:
             str(self.path_manager.original_audio_dir()),
             path_manager=path_manager,
         )
-        self._in_transaction: bool = False
-        self._transaction_podcasts: Dict[str, Podcast] = {}
         self.max_workers: int = max(1, max_workers)
         self.max_per_host: int = max(1, max_per_host)
         self._host_semaphores: Dict[str, threading.Semaphore] = {}
         self._host_semaphore_lock = threading.Lock()
-
-    @contextmanager
-    def transaction(self):
-        """
-        Context manager for batch updates with deferred save.
-
-        Use this when performing multiple episode state updates to avoid
-        multiple file I/O operations. The repository save will happen
-        once when the context exits.
-
-        Example:
-            with feed_manager.transaction():
-                feed_manager.mark_episode_downloaded(url1, external_id1, path1)
-                feed_manager.mark_episode_downsampled(url1, external_id1, path2)
-                feed_manager.mark_episode_processed(url1, external_id1, raw_path, clean_path)
-            # Auto-saves once at end
-
-        Note:
-            - Nested transactions are not supported (inner transaction is no-op)
-            - All updates within transaction apply to in-memory podcast objects
-            - Changes are persisted to disk only when context exits normally
-            - If an exception occurs, changes may still be persisted (no rollback)
-        """
-        # If already in transaction, this is a no-op (nested transaction)
-        if self._in_transaction:
-            yield self
-            return
-
-        # Start transaction
-        self._in_transaction = True
-        self._transaction_podcasts = {}
-
-        try:
-            yield self
-        finally:
-            # Commit: Save all modified podcasts
-            for podcast in self._transaction_podcasts.values():
-                self.repository.save(podcast)
-
-            # Clear transaction state
-            self._in_transaction = False
-            self._transaction_podcasts = {}
-
-    def _get_or_cache_podcast(self, podcast_rss_url: str) -> Optional[Podcast]:
-        """
-        Get podcast from transaction cache or repository.
-
-        Helper for transaction-aware episode updates. Loads podcast from
-        repository on first access within transaction and caches for subsequent updates.
-
-        Args:
-            podcast_rss_url: RSS URL of the podcast
-
-        Returns:
-            Podcast object if found, None otherwise
-        """
-        # Check cache first
-        if podcast_rss_url in self._transaction_podcasts:
-            return self._transaction_podcasts[podcast_rss_url]
-
-        # Load from repository and cache
-        podcast = self.repository.get_by_url(podcast_rss_url)
-        if podcast:
-            self._transaction_podcasts[podcast_rss_url] = podcast
-        return podcast
 
     def add_podcast(
         self, url: str, precheck: Optional[Callable[[Optional[Podcast]], None]] = None
@@ -1034,32 +966,15 @@ class PodcastFeedManager:
             audio_path: Path to the downloaded audio file
             duration: Optional duration in seconds from ffprobe
         """
-        if self._in_transaction:
-            # Update in-memory cache
-            podcast = self._get_or_cache_podcast(podcast_rss_url)
-            if podcast:
-                for episode in podcast.episodes:
-                    if episode.external_id == episode_external_id:
-                        episode.audio_path = audio_path
-                        if duration is not None:
-                            episode.duration = duration
-                        logger.info(
-                            "Marked episode as downloaded (in transaction)", episode_external_id=episode_external_id
-                        )
-                        return
-                logger.warning("Episode not found for download marking", episode_external_id=episode_external_id)
-            else:
-                logger.warning("Podcast not found", podcast_rss_url=podcast_rss_url)
+        # Direct repository update
+        updates = {"audio_path": audio_path}
+        if duration is not None:
+            updates["duration"] = duration
+        success = self.repository.update_episode(podcast_rss_url, episode_external_id, updates)
+        if success:
+            logger.info("Marked episode as downloaded", episode_external_id=episode_external_id)
         else:
-            # Direct repository update
-            updates = {"audio_path": audio_path}
-            if duration is not None:
-                updates["duration"] = duration
-            success = self.repository.update_episode(podcast_rss_url, episode_external_id, updates)
-            if success:
-                logger.info("Marked episode as downloaded", episode_external_id=episode_external_id)
-            else:
-                logger.warning("Episode not found for download marking", episode_external_id=episode_external_id)
+            logger.warning("Episode not found for download marking", episode_external_id=episode_external_id)
 
     def mark_episode_downsampled(
         self,
@@ -1077,32 +992,15 @@ class PodcastFeedManager:
             downsampled_audio_path: Path to the downsampled audio file
             duration: Optional duration in seconds from ffprobe
         """
-        if self._in_transaction:
-            # Update in-memory cache
-            podcast = self._get_or_cache_podcast(podcast_rss_url)
-            if podcast:
-                for episode in podcast.episodes:
-                    if episode.external_id == episode_external_id:
-                        episode.downsampled_audio_path = downsampled_audio_path
-                        if duration is not None:
-                            episode.duration = duration
-                        logger.info(
-                            "Marked episode as downsampled (in transaction)", episode_external_id=episode_external_id
-                        )
-                        return
-                logger.warning("Episode not found for downsample marking", episode_external_id=episode_external_id)
-            else:
-                logger.warning("Podcast not found", podcast_rss_url=podcast_rss_url)
+        # Direct repository update
+        updates = {"downsampled_audio_path": downsampled_audio_path}
+        if duration is not None:
+            updates["duration"] = duration
+        success = self.repository.update_episode(podcast_rss_url, episode_external_id, updates)
+        if success:
+            logger.info("Marked episode as downsampled", episode_external_id=episode_external_id)
         else:
-            # Direct repository update
-            updates = {"downsampled_audio_path": downsampled_audio_path}
-            if duration is not None:
-                updates["duration"] = duration
-            success = self.repository.update_episode(podcast_rss_url, episode_external_id, updates)
-            if success:
-                logger.info("Marked episode as downsampled", episode_external_id=episode_external_id)
-            else:
-                logger.warning("Episode not found for downsample marking", episode_external_id=episode_external_id)
+            logger.warning("Episode not found for downsample marking", episode_external_id=episode_external_id)
 
     def clear_episode_audio_path(
         self,
@@ -1116,25 +1014,12 @@ class PodcastFeedManager:
             podcast_rss_url: RSS URL of the podcast
             episode_external_id: External ID (from RSS feed) of the episode
         """
-        if self._in_transaction:
-            # Update in-memory cache
-            podcast = self._get_or_cache_podcast(podcast_rss_url)
-            if podcast:
-                for episode in podcast.episodes:
-                    if episode.external_id == episode_external_id:
-                        episode.audio_path = None
-                        logger.info("Cleared audio_path (in transaction)", episode_external_id=episode_external_id)
-                        return
-                logger.warning("Episode not found for clearing audio_path", episode_external_id=episode_external_id)
-            else:
-                logger.warning("Podcast not found", podcast_rss_url=podcast_rss_url)
+        # Direct repository update
+        success = self.repository.update_episode(podcast_rss_url, episode_external_id, {"audio_path": None})
+        if success:
+            logger.info("Cleared audio_path", episode_external_id=episode_external_id)
         else:
-            # Direct repository update
-            success = self.repository.update_episode(podcast_rss_url, episode_external_id, {"audio_path": None})
-            if success:
-                logger.info("Cleared audio_path", episode_external_id=episode_external_id)
-            else:
-                logger.warning("Episode not found for clearing audio_path", episode_external_id=episode_external_id)
+            logger.warning("Episode not found for clearing audio_path", episode_external_id=episode_external_id)
 
     def clear_episode_downsampled_audio_path(
         self,
@@ -1148,33 +1033,14 @@ class PodcastFeedManager:
             podcast_rss_url: RSS URL of the podcast
             episode_external_id: External ID (from RSS feed) of the episode
         """
-        if self._in_transaction:
-            # Update in-memory cache
-            podcast = self._get_or_cache_podcast(podcast_rss_url)
-            if podcast:
-                for episode in podcast.episodes:
-                    if episode.external_id == episode_external_id:
-                        episode.downsampled_audio_path = None
-                        logger.info(
-                            "Cleared downsampled_audio_path (in transaction)", episode_external_id=episode_external_id
-                        )
-                        return
-                logger.warning(
-                    "Episode not found for clearing downsampled_audio_path", episode_external_id=episode_external_id
-                )
-            else:
-                logger.warning("Podcast not found", podcast_rss_url=podcast_rss_url)
+        # Direct repository update
+        success = self.repository.update_episode(podcast_rss_url, episode_external_id, {"downsampled_audio_path": None})
+        if success:
+            logger.info("Cleared downsampled_audio_path", episode_external_id=episode_external_id)
         else:
-            # Direct repository update
-            success = self.repository.update_episode(
-                podcast_rss_url, episode_external_id, {"downsampled_audio_path": None}
+            logger.warning(
+                "Episode not found for clearing downsampled_audio_path", episode_external_id=episode_external_id
             )
-            if success:
-                logger.info("Cleared downsampled_audio_path", episode_external_id=episode_external_id)
-            else:
-                logger.warning(
-                    "Episode not found for clearing downsampled_audio_path", episode_external_id=episode_external_id
-                )
 
     def mark_episode_processed(
         self,
@@ -1199,125 +1065,89 @@ class PodcastFeedManager:
                 the primary producer; ``None`` for legacy-primary runs.
             summary_path: Optional path to summary file
         """
-        if self._in_transaction:
-            # Update in-memory cache
-            podcast = self._get_or_cache_podcast(podcast_rss_url)
-            if podcast:
-                episode_found = False
-                for episode in podcast.episodes:
-                    if episode.external_id == episode_external_id:
-                        # Set file paths - state will be auto-computed by model validator
-                        # None = don't update, "" = clear the field, "path" = set the field
-                        if raw_transcript_path is not None:
-                            episode.raw_transcript_path = raw_transcript_path if raw_transcript_path else None
-                        if clean_transcript_path is not None:
-                            episode.clean_transcript_path = clean_transcript_path if clean_transcript_path else None
-                        if clean_transcript_json_path is not None:
-                            episode.clean_transcript_json_path = (
-                                clean_transcript_json_path if clean_transcript_json_path else None
-                            )
-                        if summary_path is not None:
-                            episode.summary_path = summary_path if summary_path else None
-                        # Record processing time only — NEVER the discovery
-                        # watermark (``last_processed``), which must stay a real
-                        # episode pub_date so refresh keeps finding new episodes.
-                        self.repository.touch_last_processed_at(podcast.id, now_utc())
-                        logger.info(
-                            "Marked episode as processed (in transaction)", episode_external_id=episode_external_id
-                        )
-                        episode_found = True
-                        break
+        # Direct repository update (original logic)
+        # Build updates dictionary - only file paths, state will be auto-computed
+        # None = don't update, "" = clear the field, "path" = set the field
+        updates: Dict[str, Any] = {}
+        if raw_transcript_path is not None:
+            updates["raw_transcript_path"] = raw_transcript_path if raw_transcript_path else None
+        if clean_transcript_path is not None:
+            updates["clean_transcript_path"] = clean_transcript_path if clean_transcript_path else None
+        if clean_transcript_json_path is not None:
+            updates["clean_transcript_json_path"] = clean_transcript_json_path if clean_transcript_json_path else None
+        if summary_path is not None:
+            updates["summary_path"] = summary_path if summary_path else None
 
-                if not episode_found:
-                    logger.warning("Episode not found for processing marking", episode_external_id=episode_external_id)
-            else:
-                logger.warning("Podcast not found", podcast_rss_url=podcast_rss_url)
-        else:
-            # Direct repository update (original logic)
-            # Build updates dictionary - only file paths, state will be auto-computed
-            # None = don't update, "" = clear the field, "path" = set the field
-            updates: Dict[str, Any] = {}
-            if raw_transcript_path is not None:
-                updates["raw_transcript_path"] = raw_transcript_path if raw_transcript_path else None
-            if clean_transcript_path is not None:
-                updates["clean_transcript_path"] = clean_transcript_path if clean_transcript_path else None
-            if clean_transcript_json_path is not None:
-                updates["clean_transcript_json_path"] = (
-                    clean_transcript_json_path if clean_transcript_json_path else None
-                )
-            if summary_path is not None:
-                updates["summary_path"] = summary_path if summary_path else None
+        # Try to update existing episode
+        success = self.repository.update_episode(podcast_rss_url, episode_external_id, updates)
 
-            # Try to update existing episode
-            success = self.repository.update_episode(podcast_rss_url, episode_external_id, updates)
-
-            # If episode not found in stored episodes, fetch it from RSS and add it
-            if not success:
-                try:
-                    podcast = self.repository.get_by_url(podcast_rss_url)
-                    if not podcast:
-                        logger.error("Podcast not found", podcast_rss_url=podcast_rss_url)
-                        return
-
-                    # Do NOT let feedparser fetch the URL
-                    # directly — it uses urllib internally and bypasses our
-                    # SSRF guard. Fetch through the guarded session and hand
-                    # feedparser the already-validated body.
-                    try:
-                        rss_response = guarded_get(str(podcast.rss_url))
-                        rss_response.raise_for_status()
-                        parsed_feed = feedparser.parse(rss_response.content)
-                    except UnsafeURLError as exc:
-                        logger.warning(
-                            "feedparser_fetch_blocked_unsafe_url",
-                            podcast_rss_url=str(podcast.rss_url),
-                            error=str(exc),
-                        )
-                        return
-                    for entry in parsed_feed.entries:
-                        entry_external_id = entry.get("guid", entry.get("id", ""))
-                        if entry_external_id == episode_external_id:
-                            episode_date = self._parse_date(entry.get("published_parsed"))
-                            audio_url = self._extract_audio_url(entry)
-                            if audio_url:
-                                # Extract both plain text and HTML descriptions
-                                rss_source = RSSMediaSource()
-                                description, description_html = rss_source._extract_descriptions(entry)
-
-                                episode = Episode(
-                                    title=entry.get("title", "Unknown Episode"),
-                                    description=description,
-                                    description_html=description_html,
-                                    pub_date=episode_date,
-                                    audio_url=audio_url,  # type: ignore[arg-type]  # feedparser returns str, Pydantic validates to HttpUrl
-                                    duration=parse_duration(entry.get("itunes_duration")),
-                                    external_id=entry_external_id,
-                                    raw_transcript_path=raw_transcript_path,
-                                    clean_transcript_path=clean_transcript_path,
-                                    summary_path=summary_path,
-                                    podcast_id=podcast.id,
-                                )
-                                # Use targeted save methods instead of full save()
-                                self.repository.save_episode(episode)
-                                # Processing-time stamp only; watermark untouched.
-                                self.repository.touch_last_processed_at(podcast.id, now_utc())
-                                logger.info("Added and marked new episode as processed", episode_title=episode.title)
-                                return
-                except Exception as e:
-                    logger.error(
-                        "Error fetching episode info",
-                        episode_external_id=episode_external_id,
-                        error=str(e),
-                        exc_info=True,
-                    )
+        # If episode not found in stored episodes, fetch it from RSS and add it
+        if not success:
+            try:
+                podcast = self.repository.get_by_url(podcast_rss_url)
+                if not podcast:
+                    logger.error("Podcast not found", podcast_rss_url=podcast_rss_url)
                     return
 
-            # Episode update succeeded — stamp the podcast's processing time.
-            podcast = self.repository.get_by_url(podcast_rss_url)
-            if podcast:
-                # Processing-time stamp only; watermark untouched.
-                self.repository.touch_last_processed_at(podcast.id, now_utc())
-                logger.info("Marked episode as processed", episode_external_id=episode_external_id)
+                # Do NOT let feedparser fetch the URL
+                # directly — it uses urllib internally and bypasses our
+                # SSRF guard. Fetch through the guarded session and hand
+                # feedparser the already-validated body.
+                try:
+                    rss_response = guarded_get(str(podcast.rss_url))
+                    rss_response.raise_for_status()
+                    parsed_feed = feedparser.parse(rss_response.content)
+                except UnsafeURLError as exc:
+                    logger.warning(
+                        "feedparser_fetch_blocked_unsafe_url",
+                        podcast_rss_url=str(podcast.rss_url),
+                        error=str(exc),
+                    )
+                    return
+                for entry in parsed_feed.entries:
+                    entry_external_id = entry.get("guid", entry.get("id", ""))
+                    if entry_external_id == episode_external_id:
+                        episode_date = self._parse_date(entry.get("published_parsed"))
+                        audio_url = self._extract_audio_url(entry)
+                        if audio_url:
+                            # Extract both plain text and HTML descriptions
+                            rss_source = RSSMediaSource()
+                            description, description_html = rss_source._extract_descriptions(entry)
+
+                            episode = Episode(
+                                title=entry.get("title", "Unknown Episode"),
+                                description=description,
+                                description_html=description_html,
+                                pub_date=episode_date,
+                                audio_url=audio_url,  # type: ignore[arg-type]  # feedparser returns str, Pydantic validates to HttpUrl
+                                duration=parse_duration(entry.get("itunes_duration")),
+                                external_id=entry_external_id,
+                                raw_transcript_path=raw_transcript_path,
+                                clean_transcript_path=clean_transcript_path,
+                                summary_path=summary_path,
+                                podcast_id=podcast.id,
+                            )
+                            # Use targeted save methods instead of full save()
+                            self.repository.save_episode(episode)
+                            # Processing-time stamp only; watermark untouched.
+                            self.repository.touch_last_processed_at(podcast.id, now_utc())
+                            logger.info("Added and marked new episode as processed", episode_title=episode.title)
+                            return
+            except Exception as e:
+                logger.error(
+                    "Error fetching episode info",
+                    episode_external_id=episode_external_id,
+                    error=str(e),
+                    exc_info=True,
+                )
+                return
+
+        # Episode update succeeded — stamp the podcast's processing time.
+        podcast = self.repository.get_by_url(podcast_rss_url)
+        if podcast:
+            # Processing-time stamp only; watermark untouched.
+            self.repository.touch_last_processed_at(podcast.id, now_utc())
+            logger.info("Marked episode as processed", episode_external_id=episode_external_id)
 
     def get_downloaded_episodes(self, storage_path: str) -> List[Tuple[Podcast, Episode]]:
         """

@@ -242,18 +242,6 @@ class PodcastsMixin(CategoryCacheMixin):
         with connect(self.dsn) as conn:
             yield conn
 
-    @contextmanager
-    def transaction(self) -> Iterator[PgConnection]:
-        """Explicit transaction context manager.
-
-        psycopg3 opens an implicit transaction on first statement and the
-        connection context manager commits/rolls back at exit, so this is
-        the same one-connection-one-transaction shape as the SQLite
-        ``BEGIN TRANSACTION`` version.
-        """
-        with self._get_connection() as conn:
-            yield conn
-
     # ------------------------------------------------------------------
     # Category id <-> (top, sub) resolution — the lazy per-instance cache
     # itself lives in CategoryCacheMixin, shared with the episode-side mixin.
@@ -712,27 +700,6 @@ class PodcastsMixin(CategoryCacheMixin):
             conn.execute(
                 "UPDATE podcasts SET youtube_discovery_checked_at = %s WHERE id = %s", (checked_at, podcast_id)
             )
-
-    def is_top_podcast_in_region(self, rss_url: str, region: str) -> bool:
-        """Return True if the given RSS URL is in the top chart for ``region``.
-
-        Used by the free-tier subscription gate: non-paying users may only
-        subscribe to podcasts that appear on their region's top chart.
-        """
-        if not rss_url or not region:
-            return False
-        with self._get_connection() as conn:
-            row = conn.execute(
-                """
-                SELECT 1
-                FROM top_podcast_rankings r
-                JOIN top_podcasts p ON p.id = r.top_podcast_id
-                WHERE r.region = %s AND p.rss_url = %s
-                LIMIT 1
-                """,
-                (region.lower(), rss_url),
-            ).fetchone()
-        return row is not None
 
     def get_top_podcasts(
         self,
@@ -1690,35 +1657,6 @@ class PodcastsMixin(CategoryCacheMixin):
     # ------------------------------------------------------------------
     # Episode → parent podcast lookups
     # ------------------------------------------------------------------
-
-    def get_podcast_for_episode(self, episode_id: str) -> Optional[Podcast]:
-        """
-        Get the podcast that owns a specific episode.
-
-        NOTE: the SQLite original projects only a subset of podcast columns
-        here and then feeds ``_row_to_podcast`` (which reads them all) — a
-        latent crash. The port selects the full canonical column list so
-        the method behaves as documented.
-
-        Args:
-            episode_id: Episode UUID
-
-        Returns:
-            Podcast object if found, None otherwise
-        """
-        with self._get_connection() as conn:
-            row = conn.execute(
-                f"""
-                SELECT {_PODCAST_COLS_P}
-                FROM podcasts p
-                INNER JOIN episodes e ON e.podcast_id = p.id
-                WHERE e.id = %s
-                """,
-                (episode_id,),
-            ).fetchone()
-            if row:
-                return self._row_to_podcast(row, conn)
-            return None
 
     # ------------------------------------------------------------------
     # Import (paste-a-URL) helpers

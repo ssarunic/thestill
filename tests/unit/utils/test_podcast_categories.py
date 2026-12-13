@@ -4,9 +4,6 @@ from thestill.utils.podcast_categories import (
     APPLE_GENRE_IDS,
     APPLE_PODCAST_TAXONOMY,
     VALID_CATEGORIES,
-    get_subcategories,
-    is_valid_category,
-    is_valid_subcategory,
     normalize_category_name,
     validate_category,
 )
@@ -89,24 +86,6 @@ class TestValidateCategory:
         assert result.subcategory is None
         result = validate_category("", "Politics")
         assert result.category is None
-
-
-class TestHelperLookups:
-    def test_is_valid_category(self):
-        assert is_valid_category("News")
-        assert not is_valid_category("Bogus")
-
-    def test_is_valid_subcategory(self):
-        assert is_valid_subcategory("News", "Politics")
-        assert not is_valid_subcategory("News", "MadeUp")
-        assert not is_valid_subcategory("Bogus", "Politics")
-
-    def test_get_subcategories(self):
-        assert "Politics" in get_subcategories("News")
-        # Top-level with no children returns empty set, not None.
-        assert get_subcategories("Technology") == set()
-        # Unknown category returns empty set rather than raising.
-        assert get_subcategories("Bogus") == set()
 
 
 class TestNormalizeCategoryName:

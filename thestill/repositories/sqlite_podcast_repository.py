@@ -3041,26 +3041,6 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
         with connect(self.db_path, load_vec="soft") as conn:
             yield conn
 
-    @contextmanager
-    def transaction(self):
-        """
-        Explicit transaction context manager.
-
-        Usage:
-            with repository.transaction():
-                repository.save(podcast1)
-                repository.save(podcast2)
-                # Atomic: all or nothing
-        """
-        with self._get_connection() as conn:
-            conn.execute("BEGIN TRANSACTION")
-            try:
-                yield conn
-                conn.commit()
-            except Exception:
-                conn.rollback()
-                raise
-
     # ============================================================================
     # PodcastRepository Interface Implementation
     # ============================================================================
@@ -5161,22 +5141,6 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
     # EpisodeRepository Interface Implementation
     # ============================================================================
 
-    def get_episodes_by_podcast(self, podcast_url: str) -> List[Episode]:
-        """Get all episodes for a podcast."""
-        with self._get_connection() as conn:
-            cursor = conn.execute(
-                """
-                SELECT e.*
-                FROM episodes e
-                JOIN podcasts p ON e.podcast_id = p.id
-                WHERE p.rss_url = ?
-                ORDER BY e.pub_date DESC
-            """,
-                (podcast_url,),
-            )
-
-            return [self._row_to_episode(row) for row in cursor.fetchall()]
-
     def get_episode(self, episode_id: str) -> Optional[Tuple[Podcast, Episode]]:
         """Get episode by internal UUID (primary key)."""
         with self._get_connection() as conn:
@@ -5284,54 +5248,6 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
             podcast = self._row_to_podcast_minimal(row)
             episode = self._row_to_episode(row)
             return (podcast, episode)
-
-    def get_unprocessed_episodes(self, state: str) -> List[Tuple[Podcast, Episode]]:
-        """
-        Get episodes in specific processing state.
-
-        Uses partial indexes for performance (10-100x faster than full scan).
-        """
-        # Map state to SQL condition (matches partial index WHERE clauses)
-        state_conditions = {
-            EpisodeState.DISCOVERED.value: "e.audio_path IS NULL",
-            EpisodeState.DOWNLOADED.value: "e.audio_path IS NOT NULL AND e.downsampled_audio_path IS NULL",
-            EpisodeState.DOWNSAMPLED.value: "e.downsampled_audio_path IS NOT NULL AND e.raw_transcript_path IS NULL",
-            EpisodeState.TRANSCRIBED.value: "e.raw_transcript_path IS NOT NULL AND e.clean_transcript_path IS NULL",
-            EpisodeState.CLEANED.value: "e.clean_transcript_path IS NOT NULL AND e.summary_path IS NULL",
-        }
-
-        condition = state_conditions.get(state)
-        if not condition:
-            logger.warning(f"Unknown processing state: {state}")
-            return []
-
-        with self._get_connection() as conn:
-            # Note: SQLite query planner will use partial index for this WHERE clause
-            cursor = conn.execute(
-                f"""
-                SELECT p.id as p_id, p.created_at as p_created_at, p.rss_url, p.title as p_title,
-                       p.slug as p_slug, p.description as p_description, p.image_url as p_image_url,
-                       p.language as p_language,
-                       p.primary_category_id as p_primary_category_id,
-                       p.secondary_category_id as p_secondary_category_id,
-                       p.author as p_author, p.explicit as p_explicit, p.show_type as p_show_type,
-                       p.website_url as p_website_url, p.is_complete as p_is_complete, p.copyright as p_copyright,
-                       p.summary_profile as p_summary_profile,
-                       p.last_processed, p.last_processed_at, p.updated_at as p_updated_at, e.*
-                FROM episodes e
-                JOIN podcasts p ON e.podcast_id = p.id
-                WHERE {condition}
-                ORDER BY e.pub_date DESC
-            """
-            )
-
-            results = []
-            for row in cursor.fetchall():
-                podcast = self._row_to_podcast_minimal(row)
-                episode = self._row_to_episode(row)
-                results.append((podcast, episode))
-
-            return results
 
     def get_all_episodes(
         self,
@@ -5682,29 +5598,6 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
             return empty
         return {"apple_url": row["apple_url"], "youtube_url": row["youtube_url"], "spotify_url": row["spotify_url"]}
 
-    def is_top_podcast_in_region(self, rss_url: str, region: str) -> bool:
-        """Return True if the given RSS URL is in the top chart for ``region``.
-
-        Used by the free-tier subscription gate: non-paying users may only
-        subscribe to podcasts that appear on their region's top chart.
-        Index-backed via ``top_podcasts.rss_url`` UNIQUE + the (region, podcast_id)
-        primary key on ``top_podcast_rankings`` — single round-trip, no scan.
-        """
-        if not rss_url or not region:
-            return False
-        with self._get_connection() as conn:
-            row = conn.execute(
-                """
-                SELECT 1
-                FROM top_podcast_rankings r
-                JOIN top_podcasts p ON p.id = r.top_podcast_id
-                WHERE r.region = ? AND p.rss_url = ?
-                LIMIT 1
-                """,
-                (region.lower(), rss_url),
-            ).fetchone()
-        return row is not None
-
     def get_top_podcasts(
         self,
         region: str,
@@ -5879,68 +5772,6 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
                 (local_path, link_id),
             )
             return cursor.rowcount > 0
-
-    def get_episodes_with_undownloaded_transcript_links(
-        self, podcast_id: Optional[str] = None
-    ) -> List[Tuple[Episode, List[TranscriptLink]]]:
-        """
-        Get episodes that have transcript links not yet downloaded.
-
-        Args:
-            podcast_id: Optional podcast UUID to filter by
-
-        Returns:
-            List of (Episode, List[TranscriptLink]) tuples for episodes with pending downloads
-        """
-        with self._get_connection() as conn:
-            # Find episodes with undownloaded transcript links. ``SELECT e.*``
-            # with an EXISTS predicate — ``_row_to_episode`` reads the full
-            # episode column set, and the previous partial DISTINCT projection
-            # raised IndexError on hydration (latent bug surfaced by the spec
-            # #44 Postgres port; prior callers only exercised this via mocks).
-            if podcast_id:
-                cursor = conn.execute(
-                    """
-                    SELECT e.*
-                    FROM episodes e
-                    WHERE e.podcast_id = ?
-                      AND EXISTS (
-                        SELECT 1 FROM episode_transcript_links etl
-                        WHERE etl.episode_id = e.id AND etl.downloaded_path IS NULL
-                      )
-                    ORDER BY e.pub_date DESC
-                """,
-                    (podcast_id,),
-                )
-            else:
-                cursor = conn.execute(
-                    """
-                    SELECT e.*
-                    FROM episodes e
-                    WHERE EXISTS (
-                        SELECT 1 FROM episode_transcript_links etl
-                        WHERE etl.episode_id = e.id AND etl.downloaded_path IS NULL
-                      )
-                    ORDER BY e.pub_date DESC
-                """
-                )
-
-            results = []
-            for row in cursor.fetchall():
-                episode = self._row_to_episode(row)
-                # Fetch undownloaded links for this episode
-                link_cursor = conn.execute(
-                    """
-                    SELECT id, episode_id, url, mime_type, language, rel, downloaded_path, created_at
-                    FROM episode_transcript_links
-                    WHERE episode_id = ? AND downloaded_path IS NULL
-                """,
-                    (episode.id,),
-                )
-                links = [self._row_to_transcript_link(link_row) for link_row in link_cursor.fetchall()]
-                results.append((episode, links))
-
-            return results
 
     def _row_to_transcript_link(self, row: sqlite3.Row) -> TranscriptLink:
         """Convert database row to TranscriptLink model."""
@@ -6301,42 +6132,6 @@ class SqlitePodcastRepository(PodcastEpisodeRepository):
             checked_at=ensure_utc(datetime.fromisoformat(row["checked_at"])),
             created_at=ensure_utc(datetime.fromisoformat(row["created_at"])) if row["created_at"] else None,
         )
-
-    def get_podcast_for_episode(self, episode_id: str) -> Optional[Podcast]:
-        """
-        Get the podcast that owns a specific episode.
-
-        Args:
-            episode_id: Episode UUID
-
-        Returns:
-            Podcast object if found, None otherwise
-        """
-        with self._get_connection() as conn:
-            # Full column set — ``_row_to_podcast`` reads author/explicit/
-            # show_type/… and the previous partial SELECT raised IndexError
-            # (latent bug surfaced by the spec #44 Postgres port; prior
-            # callers only exercised this via mocks).
-            cursor = conn.execute(
-                """
-                SELECT p.id, p.created_at, p.rss_url, p.title, p.slug, p.description,
-                       p.image_url, p.language,
-                       p.primary_category_id, p.secondary_category_id,
-                       p.author, p.explicit, p.show_type, p.website_url, p.is_complete,
-                       p.copyright, p.apple_url, p.youtube_url, p.spotify_url, p.summary_profile,
-                       p.last_processed, p.last_processed_at, p.etag,
-                       p.last_modified, p.updated_at
-                FROM podcasts p
-                INNER JOIN episodes e ON e.podcast_id = p.id
-                WHERE e.id = ?
-            """,
-                (episode_id,),
-            )
-
-            row = cursor.fetchone()
-            if row:
-                return self._row_to_podcast(row, conn)
-            return None
 
     # ------------------------------------------------------------------
     # Import (paste-a-URL) helpers
