@@ -12,9 +12,12 @@
 //             with the reader overlay (its hamburger sits under the scrim)
 //   60        media layer when its slot is inside the reader (PlayerContext)
 //   z-[70]    transient modals: ⌘K, add/import, failure details, nav drawer,
-//             toasts, the Now Playing sheet — short-lived, may cover the player
+//             the Now Playing sheet, the quote share dialog — short-lived,
+//             may cover the player
 //   71        media layer when its slot is inside the Now Playing sheet
 //             (spec #72 phase 2c) — resolved by `mediaLayerZIndex`
+//   z-[80]    toasts — above every modal, so a message raised from inside
+//             one (a failed copy) is never under its scrim
 //
 // The player publishes its rendered height as a CSS custom property on the
 // document root so every bottom-anchored surface can clear it without

@@ -95,12 +95,19 @@ test('the share dialog is a modal: Escape closes it wherever focus is, and focus
   // mini player or the video layer.
   expect(await dialog.evaluate((el) => el.parentElement?.parentElement === document.body)).toBe(true)
 
-  // A click on the dialog's text takes focus off its buttons; Tab then stays
-  // inside the dialog, and Escape still closes it.
-  await dialog.getByText('The link shows this card').click()
+  // Tab wraps inside the dialog: forward from its last control to its first,
+  // and back from the panel (where a click on the text lands focus) to its last.
+  const copy = dialog.getByRole('button', { name: 'Copy link' })
+  await expect(copy).toBeFocused()
   await page.keyboard.press('Tab')
-  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
   await dialog.getByText('The link shows this card').click()
+  await page.keyboard.press('Shift+Tab')
+  await expect(copy).toBeFocused()
+
+  // Escape closes it even with focus outside the dialog altogether.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(icon).toBeFocused()

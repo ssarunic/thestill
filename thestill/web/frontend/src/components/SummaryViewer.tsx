@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -119,6 +119,7 @@ export default function SummaryViewer({
     return out
   }, [quoteShares])
   const [sharing, setSharing] = useState<QuoteShareItem | null>(null)
+  const closeSharing = useCallback(() => setSharing(null), [])
   const rehypePlugins = useMemo<PluggableList>(() => {
     const plugins: PluggableList = []
     if (quoteShares?.length) plugins.push([rehypeQuoteShares, quoteShares])
@@ -247,7 +248,7 @@ export default function SummaryViewer({
       </ReactMarkdown>
     </div>
     {/* Outside the prose block: its typography rules would restyle the dialog. */}
-    {sharing && <QuoteShareDialog share={sharing} surface="summary" onClose={() => setSharing(null)} />}
+    {sharing && <QuoteShareDialog share={sharing} surface="summary" onClose={closeSharing} />}
     </>
   )
 }

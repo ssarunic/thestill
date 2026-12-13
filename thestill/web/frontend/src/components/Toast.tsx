@@ -55,9 +55,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           320 px screen). */}
       {/* The container passes taps through (on phones it spans the width);
           each toast takes its own. Announced politely to screen readers. */}
+      {/* One rung above the transient modals (constants/layers.ts): a modal
+          portaled to <body> comes later in the document than this
+          container, so on the same rung its scrim would cover a toast
+          raised from inside it ("Failed to copy link"). */}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed left-4 right-4 z-[70] flex flex-col items-end gap-2 sm:left-auto"
+        className="pointer-events-none fixed left-4 right-4 z-[80] flex flex-col items-end gap-2 sm:left-auto"
         style={{ bottom: abovePlayer('1rem') }}
       >
         {toasts.map((toast) => (

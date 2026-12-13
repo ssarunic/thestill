@@ -168,20 +168,37 @@ describe('sharing a quote from the transcript (spec #114, Rule A)', () => {
     expect(icon).toHaveFocus()
   })
 
-  it('keeps a click or a key in the dialog away from the transcript behind it', () => {
-    const onSeek = vi.fn()
-    render(
-      <ToastProvider>
-        <PlayerProvider>
-          <SegmentedTranscriptViewer transcript={transcript} quoteShares={shares} onSeekRequest={onSeek} />
-        </PlayerProvider>
-      </ToastProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Share a quote from Alice' }))
-    const dialog = screen.getByRole('dialog', { name: 'Share this quote' })
-    fireEvent.click(dialog.querySelector('img')!)
-    fireEvent.keyDown(dialog, { key: 'Enter' })
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(onSeek).not.toHaveBeenCalled()
+  it('keeps a click or a key in the dialog away from the page behind it', () => {
+    // The dialog is portaled, but React events still bubble up the component
+    // tree (here: to whatever wraps the viewer, as the reader overlay does),
+    // and native keys bubble on to the window, where the app's shortcuts
+    // listen (Space plays, [ and ] seek).
+    const ancestorClick = vi.fn()
+    const ancestorKey = vi.fn()
+    const windowKey = vi.fn()
+    window.addEventListener('keydown', windowKey)
+    try {
+      render(
+        <div onClick={ancestorClick} onKeyDown={ancestorKey}>
+          <ToastProvider>
+            <PlayerProvider>
+              <SegmentedTranscriptViewer transcript={transcript} quoteShares={shares} />
+            </PlayerProvider>
+          </ToastProvider>
+        </div>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Share a quote from Alice' }))
+      ancestorClick.mockClear()
+      const dialog = screen.getByRole('dialog', { name: 'Share this quote' })
+      fireEvent.click(dialog.querySelector('img')!)
+      fireEvent.keyDown(dialog, { key: ' ' })
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Copy link' }), { key: ']' })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(ancestorClick).not.toHaveBeenCalled()
+      expect(ancestorKey).not.toHaveBeenCalled()
+      expect(windowKey).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', windowKey)
+    }
   })
 })
