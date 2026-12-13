@@ -221,7 +221,7 @@ Alembic `0029` (or the next free number if a sibling lands first):
 3. Add `trust_tier`, `trust_evaluated_at`, `visibility_changed_at`.
 4. Mirror the same in the Postgres bootstrap schema ([postgres_schema.py:284](../thestill/repositories/postgres_schema.py#L284)) and the SQLite migration block ([sqlite_podcast_repository.py:2060](../thestill/repositories/sqlite_podcast_repository.py#L2060)).
 
-Because the mode starts at `legacy`, step 2 changes nothing visible. Then:
+Step 2 changes nothing visible only if every reader already treats `NULL` as public in `legacy` mode. Today's readers do not: `is_podcast_public` and `list_public_episode_rows` test `public_pages AND NOT synthetic`, and `NULL` is not true, so every public show would 404 the moment the update ran. The shared SQL fragment therefore ships in Phase 1 in its `legacy` form (`public_pages IS NOT FALSE`), every public reader moves to it in that release, and the update in step 2 is a second revision that runs only after that release is deployed. Then:
 
 1. `thestill podcast trust --all` (or the first daily sweep) fills `trust_tier`.
 2. `thestill podcast vetting-report` lists every show that would go private under `vetted`: title, tier, established followers, introducer, public episode count, and public page views over 28 days from `public_page_daily_views` (spec #103, [postgres_schema.py:542](../thestill/repositories/postgres_schema.py#L542)).
@@ -232,8 +232,8 @@ We do not grandfather all current shows: that would keep every spam feed already
 
 ## Rollout
 
-1. **Phase 1:** migration, `FeedTrust`, re-evaluation hooks, CLI `trust`, `vetting-report`, `approve`, `hide`, `reset-visibility`, audit actions. Mode stays `legacy`. No user-visible change.
-2. **Phase 2:** the shared SQL fragment, epoch in the fingerprint, entity page rules (§6), IndexNow on crossings. Flip to `vetted` after the report is worked through.
+1. **Phase 1:** the shared SQL fragment in its `legacy` form with every public reader moved to it, then the migration, `FeedTrust`, re-evaluation hooks, CLI `trust`, `vetting-report`, `approve`, `hide`, `reset-visibility`, audit actions. Mode stays `legacy`. No user-visible change.
+2. **Phase 2:** the `vetted` branch of the shared SQL fragment, epoch in the fingerprint, entity page rules (§6), IndexNow on crossings. Flip to `vetted` after the report is worked through.
 3. **Phase 3:** signed-in and MCP viewer scoping (§4). Separate because it touches search backends and the MCP dispatcher.
 4. **Phase 4:** admin "Feeds" tab, digest line.
 

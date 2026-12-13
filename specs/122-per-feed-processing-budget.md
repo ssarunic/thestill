@@ -197,7 +197,7 @@ admitted = feed_budget.admit(podcast_id, candidates, source="refresh-feed")
 4. Walk the candidates newest first. Admit each one that fits both limits, and hold the rest. Newest first means a news feed processes its latest bulletins.
 5. Write the rows and set `processing_held_at` on the held episodes. Commit.
 
-The caller enqueues the admitted episodes after the commit. A crash between commit and enqueue leaves an `admitted` row without a task. The next refresh finds the episode again and admits it again, counting it twice. That fails closed and is acceptable.
+The caller enqueues the admitted episodes after the commit. A crash between commit and enqueue leaves an `admitted` row without a task. The next refresh finds the episode again. `episode_id` is unique in `feed_processing_events`, so `admit` cannot insert a second row: it returns an existing `admitted` row that has no task as admitted, without charging it again and without moving its timestamp, and the caller enqueues it. A test crashes between commit and enqueue, runs the refresh, and asserts one task and one counted row.
 
 It is called from every *automatic* path, and only those:
 
