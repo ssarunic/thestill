@@ -4,7 +4,7 @@
 > **Created:** 2026-11-17
 > **Updated:** 2026-11-17
 > **Priority:** High (severity #3 of the anti-abuse series, with #4 "no dollar-level spend tracking" merged in). The only automatic spend stop, the spend breaker, ships switched off, and nothing in the product counts money.
-> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (alerts, `spend_breaker`, runtime settings, open question 4 "processing pause"), [#75 llm-call-tracing](75-llm-call-tracing.md) (the observer hook this reuses), [#63 universal-follower-gate](63-universal-follower-gate.md) (why a follow costs money), [#95 product-analytics](95-product-analytics.md) (the admin `/analytics` page), [#66 aws-single-ec2-hosting](66-aws-single-ec2-hosting.md), [#106 episode-reprocess](106-episode-reprocess.md) (backfilling skipped stages). Siblings: [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md), [119-audio-duration-cap.md](119-audio-duration-cap.md), [121-signup-trust-and-account-farming.md](121-signup-trust-and-account-farming.md), [122-introduced-feed-visibility.md](122-introduced-feed-visibility.md), [123-abuse-triage-sweep.md](123-abuse-triage-sweep.md)
+> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (alerts, `spend_breaker`, runtime settings, open question 4 "processing pause"), [#75 llm-call-tracing](75-llm-call-tracing.md) (the observer hook this reuses), [#63 universal-follower-gate](63-universal-follower-gate.md) (why a follow costs money), [#95 product-analytics](95-product-analytics.md) (the admin `/analytics` page), [#66 aws-single-ec2-hosting](66-aws-single-ec2-hosting.md), [#106 episode-reprocess](106-episode-reprocess.md) (backfilling skipped stages). Siblings: [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md), [123-audio-duration-cap.md](123-audio-duration-cap.md), [125-signup-trust-and-account-farming.md](125-signup-trust-and-account-farming.md), [126-introduced-feed-visibility.md](126-introduced-feed-visibility.md), [127-abuse-triage-sweep.md](127-abuse-triage-sweep.md)
 
 ---
 
@@ -59,7 +59,7 @@ This spec adds, in order:
 
 - **Invoicing or per-user billing.** Estimates are for guardrails, not charging anyone.
 - **Exact reconciliation.** Estimates aim for ±15% of the provider invoice, not cents.
-- **Per-feed and per-user caps.** Episode and minute budgets per introduced feed are [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md). Maximum episode length is [119-audio-duration-cap.md](119-audio-duration-cap.md). This spec only *attributes* dollars to feeds and users so those specs and [123-abuse-triage-sweep.md](123-abuse-triage-sweep.md) can read them.
+- **Per-feed and per-user caps.** Episode and minute budgets per introduced feed are [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md). Maximum episode length is [123-audio-duration-cap.md](123-audio-duration-cap.md). This spec only *attributes* dollars to feeds and users so those specs and [127-abuse-triage-sweep.md](127-abuse-triage-sweep.md) can read them.
 - **Full call tracing.** Prompts, responses and replay stay in #75. This spec takes only its seam.
 - **Embedding, Wikidata and search costs.** Local or free today.
 
@@ -71,10 +71,10 @@ This spec adds, in order:
 
 **1.2 Better estimate.** The reading already uses measured durations for downloaded episodes, because the download handler overwrites `episodes.duration` with the ffprobe length. Two gaps remain:
 
-- **Queued, not yet downloaded.** These use the feed's claim, which an abuser controls. When spec #119 probes the real duration before download, the reading uses the probed value. Until then, the feed value stands.
+- **Queued, not yet downloaded.** These use the feed's claim, which an abuser controls. When spec #123 probes the real duration before download, the reading uses the probed value. Until then, the feed value stands.
 - **Missing duration counts as 0.** `_seconds` returns 0 for missing or junk values, so a feed that omits `itunes:duration` is invisible. Change: count a missing or unparseable duration as `SPEND_UNKNOWN_DURATION_MINUTES` (default 60). Over-counting is the safe direction for a breaker.
 
-Precedence per episode: probed (spec #119) > measured (download) > feed > the unknown default. The alert text reports how many episodes used each source, so a breaker tripped by unknowns is easy to spot.
+Precedence per episode: probed (spec #123) > measured (download) > feed > the unknown default. The alert text reports how many episodes used each source, so a breaker tripped by unknowns is easy to spot.
 
 **1.3 Third action.** `SPEND_BREAKER_ACTIONS` gains `pause_processing`, which sets `processing_paused` (Phase 3) as well as `new_feeds_enabled = false`. The hosted default stays `pause_new_feeds`, because the minutes breaker counts work already queued for feeds people follow.
 
@@ -167,7 +167,7 @@ A pause never lifts on its own. The operator resumes with `thestill settings set
 **3.4 Degrade before stopping.** Between soft and hard, an optional `SPEND_DEGRADE_AT_USD` level applies cheaper behaviour instead of stopping. Each step is its own runtime switch so it can also be set by hand:
 
 - **`entities_enabled = false`.** Summarise stops chaining into `extract-entities`. The entity branch is a sizable share of LLM calls per episode, and summaries and transcripts are unaffected. Skipped episodes are listed, and `thestill reprocess --from entities` (spec #106) backfills them later. This needs a new switch: no setting skips the branch today.
-- **Cheaper model ("penalty model").** Only cleaning and entity linking have their own model setting today; summarise uses `LLM_PROVIDER`. So the degrade model applies to those two stages only: `SPEND_DEGRADE_CLEANING_MODEL` (same provider), read when a task starts rather than at process start. Routing summarise to a cheaper model needs a per-stage summarise model first, which is out of scope here. A per-user penalty model (only a flagged user's feeds get the cheap model) belongs with [123-abuse-triage-sweep.md](123-abuse-triage-sweep.md).
+- **Cheaper model ("penalty model").** Only cleaning and entity linking have their own model setting today; summarise uses `LLM_PROVIDER`. So the degrade model applies to those two stages only: `SPEND_DEGRADE_CLEANING_MODEL` (same provider), read when a task starts rather than at process start. Routing summarise to a cheaper model needs a per-stage summarise model first, which is out of scope here. A per-user penalty model (only a flagged user's feeds get the cheap model) belongs with [127-abuse-triage-sweep.md](127-abuse-triage-sweep.md).
 
 Degrade is off by default. Quality drops silently with it, so the alert says which steps are on and the episodes processed while degraded carry the model in their existing cleaning provenance.
 
@@ -205,7 +205,7 @@ These are **ops steps in provider consoles, not code**. They are the backstop fo
 ## Testing
 
 - **Breaker defaults:** with `MULTI_USER=true` and no env, the effective threshold is 3000 and action `pause_new_feeds`; an explicit `0` keeps it off; single-user stays off.
-- **Estimate:** a queued episode with no duration counts the unknown default; a downloaded one counts its measured length; a probed one (once #119 exists) wins over the feed.
+- **Estimate:** a queued episode with no duration counts the unknown default; a downloaded one counts its measured length; a probed one (once #123 exists) wins over the feed.
 - **Usage coverage:** each provider's chat, structured and streaming paths emit one `llm_usage` event and one recorder call, using recorded SDK responses; a recorder that raises never fails the LLM call.
 - **Pricing:** known model, wildcard, unknown model (fallback and `unpriced`), thinking tokens at the output rate, cached tokens at the cached rate, `SPEND_PRICES_FILE` override, invalid file refused at startup.
 - **Attribution:** episode → feed → earliest introducer; imported episode → importer; translation → session user; narration → briefing user; pre-ledger feed → unattributed.
@@ -220,6 +220,6 @@ These are **ops steps in provider consoles, not code**. They are the backstop fo
 2. **Rolling 24h or calendar day?** Rolling matches the breaker and resists a midnight reset, but providers bill by calendar month. Proposal: rolling for the guardrail, calendar month shown beside it for comparison with invoices.
 3. **Dalston's cost.** If the GPU instance is always on, marginal transcription cost is zero and the real limit is capacity (`queue_backlog`). If it scales with load, price it per minute. Which model does #66 run today?
 4. **Should `download` be held?** It costs S3 storage and egress, which are small now. Holding it would also stop disk growth during an incident.
-5. **Pause scope by feed.** A hard pause stops every feed, including the operator's own. Should it hold only feeds introduced in the last N days (the likely abuse) first, and everything only at a higher level? That overlaps with [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md).
-6. **Per-user dollar quotas.** Once spend is attributed, a daily dollar quota per introducing user is a small step. Is it wanted, or do #118's minute budgets cover it?
+5. **Pause scope by feed.** A hard pause stops every feed, including the operator's own. Should it hold only feeds introduced in the last N days (the likely abuse) first, and everything only at a higher level? That overlaps with [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md).
+6. **Per-user dollar quotas.** Once spend is attributed, a daily dollar quota per introducing user is a small step. Is it wanted, or do #122's minute budgets cover it?
 7. **#75 sequencing.** If #75 is built first, the recorder should hang off its observer rather than `_log_usage`. Either order works as long as both read the same values at the same seam.

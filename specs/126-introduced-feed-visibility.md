@@ -5,7 +5,7 @@
 > **Updated:** 2026-11-17
 > **Priority:** High (anti-abuse series, severity #5 of 6). Any signed-in user can bring in any RSS feed, and that feed gets indexable public pages on thestill.me at the operator's expense.
 > **Author:** Product & Engineering
-> **Related:** [#94 public-pages](94-public-pages.md) (the visibility predicate this narrows), [#105 server-rendered-public-pages](105-server-rendered-public-pages.md) (404 + `noindex`, sitemap, entity indexing rule, IndexNow), [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (`feed_introduced` ledger, audit log, settings), [#96 prompt-injection-hardening](96-prompt-injection-hardening.md) (summaries are untrusted LLM output), [#99 top-chart-movement-and-topics](99-top-chart-movement-and-topics.md) and [#57 eea-top-podcast-regions](57-eea-top-podcast-regions.md) (chart data), [#28 corpus-search-and-entities](28-corpus-search-and-entities.md) (search, related rails), [#117 follow-from-episode-page](117-follow-from-episode-page.md). Siblings: [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md) (consumes the same feed-trust predicate), [119-audio-duration-cap.md](119-audio-duration-cap.md), [120-spend-guardrails.md](120-spend-guardrails.md), [121-signup-trust-and-account-farming.md](121-signup-trust-and-account-farming.md) (defines probation, which "established" here depends on), [123-abuse-triage-sweep.md](123-abuse-triage-sweep.md)
+> **Related:** [#94 public-pages](94-public-pages.md) (the visibility predicate this narrows), [#105 server-rendered-public-pages](105-server-rendered-public-pages.md) (404 + `noindex`, sitemap, entity indexing rule, IndexNow), [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (`feed_introduced` ledger, audit log, settings), [#96 prompt-injection-hardening](96-prompt-injection-hardening.md) (summaries are untrusted LLM output), [#99 top-chart-movement-and-topics](99-top-chart-movement-and-topics.md) and [#57 eea-top-podcast-regions](57-eea-top-podcast-regions.md) (chart data), [#28 corpus-search-and-entities](28-corpus-search-and-entities.md) (search, related rails), [#117 follow-from-episode-page](117-follow-from-episode-page.md). Siblings: [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md) (consumes the same feed-trust predicate), [123-audio-duration-cap.md](123-audio-duration-cap.md), [124-spend-guardrails.md](124-spend-guardrails.md), [125-signup-trust-and-account-farming.md](125-signup-trust-and-account-farming.md) (defines probation, which "established" here depends on), [127-abuse-triage-sweep.md](127-abuse-triage-sweep.md)
 
 ---
 
@@ -15,7 +15,7 @@ A show is public on thestill.me by default. `podcasts.public_pages` defaults to 
 
 This spec makes public visibility earned. A show is public only once it is **vetted**: it has been on a top chart, or it is followed by at least N established users, or an admin approved it. Until then its pages are visible only to its followers and to admins, and its content does not reach other users through search, related rails, entity pages or MCP tools.
 
-The vetting test is one shared predicate, `FeedTrust`, in a new `thestill/services/feed_trust.py`. Spec #118 uses the same predicate to set a feed's processing budget. Its result is stored on the podcast row, so request paths and SQL gates read a column, not a follower count.
+The vetting test is one shared predicate, `FeedTrust`, in a new `thestill/services/feed_trust.py`. Spec #122 uses the same predicate to set a feed's processing budget. Its result is stored on the podcast row, so request paths and SQL gates read a column, not a follower count.
 
 ## Current state
 
@@ -46,7 +46,7 @@ Every surface below decides "public" from `public_pages` and `synthetic` alone. 
 
 ## Threat
 
-1. **SEO spam hosting.** An attacker brings in a feed they control, with episodes stuffed with brand names and links. The pipeline writes summaries, quotes and entity pages. The sitemap and IndexNow hand them to search engines under thestill.me's reputation. Spec #104's quota (10 new feeds a day per user) slows this but does not stop it, and sock-puppet accounts multiply it (spec #121).
+1. **SEO spam hosting.** An attacker brings in a feed they control, with episodes stuffed with brand names and links. The pipeline writes summaries, quotes and entity pages. The sitemap and IndexNow hand them to search engines under thestill.me's reputation. Spec #104's quota (10 new feeds a day per user) slows this but does not stop it, and sock-puppet accounts multiply it (spec #125).
 2. **Reputational and legal risk.** Infringing re-uploads, harassment or extremist content get an LLM summary and a canonical URL on the operator's domain.
 3. **Prompt-injected summaries.** Spec #96 hardens the prompts, but a feed written to steer the summarizer is still the attacker's chosen input. Public pages turn a partial success into a published one.
 4. **Cross-user leakage.** Even with public pages off, the attacker's content reaches other signed-in users through corpus search, related rails, entity pages and MCP tools, and its entity mentions shape public entity pages (`related`, a 200 response for a name only the spam feed mentions).
@@ -55,15 +55,15 @@ Every surface below decides "public" from `public_pages` and `synthetic` alone. 
 
 1. A show is public only when vetted: on a top chart, followed by at least N established users, or approved by an admin.
 2. An unvetted show's content reaches only its followers and admins: no public page, sitemap entry, IndexNow ping, public quote, public entity contribution, cross-user search hit, related-rail card or MCP result for anyone else.
-3. One predicate. The vetting test lives in one service and spec #118 uses the same one.
+3. One predicate. The vetting test lives in one service and spec #122 uses the same one.
 4. Request paths stay cheap: they read a stored column, never count followers.
 5. No legitimate show that is public today disappears without an operator seeing it on a list first.
 6. Every manual change of a show's visibility is audited, including the existing takedown command.
 
 ## Non-goals
 
-- Deciding processing budgets. That is spec #118; this spec only supplies the predicate.
-- Detecting fake accounts. Spec #121 defines probation; this spec only excludes probation accounts from the follower count.
+- Deciding processing budgets. That is spec #122; this spec only supplies the predicate.
+- Detecting fake accounts. Spec #125 defines probation; this spec only excludes probation accounts from the follower count.
 - Content moderation of vetted shows. A chart show with bad content is handled by the existing takedown.
 - Changing the entity indexing rule of spec #105 decision 3. It keeps working; it just sees fewer shows.
 - Single-user installs. They have no public pages (`multi_user` is required, [app.py:945](../thestill/web/app.py#L945)) and no other users.
@@ -88,13 +88,13 @@ class FeedTrust:
     def reevaluate_many(self, podcast_ids: Iterable[str]) -> int: ...
 ```
 
-Spec #118 calls `FeedTrust.tier()` for the budget; this spec calls it for visibility. Neither re-derives the rule.
+Spec #122 calls `FeedTrust.tier()` for the budget; this spec calls it for visibility. Neither re-derives the rule.
 
 **The rule**, first match wins:
 
 1. `admin` when `podcasts.public_pages IS TRUE` (an explicit approval, §2).
 2. `chart` when `EXISTS (SELECT 1 FROM top_podcasts t WHERE t.rss_url = p.rss_url)`. This uses `top_podcasts`, not `top_podcast_rankings`, so a show that drops off the chart stays trusted. The match is the same exact `rss_url` join the chart page already uses.
-3. `followed` when the count of **established** followers is at least `feed_trust_min_followers` (default 2). Established means `users.status = 'active'`, account at least `feed_trust_min_account_age_days` old (default 14), and not in probation once spec #121 adds it. The introducer counts, so the default means "one other real person".
+3. `followed` when the count of **established** followers is at least `feed_trust_min_followers` (default 2). Established means `users.status = 'active'`, account at least `feed_trust_min_account_age_days` old (default 14), and not in probation once spec #125 adds it. The introducer counts, so the default means "one other real person".
 4. Otherwise `none`.
 
 **Stored, not computed per request.** New columns on `podcasts`: `trust_tier text NOT NULL DEFAULT 'none'` and `trust_evaluated_at timestamptz NULL`. `evaluate()` writes them and, when the tier crosses the trusted/untrusted line, sets `visibility_changed_at = now()` (§3) and logs `feed_trust.changed` with `podcast_id`, `old`, `new`.
@@ -189,7 +189,7 @@ Web: `GET /api/admin/feeds/review` and `POST /api/admin/feeds/{podcast_id}/visib
 
 **Audit.** New actions in `AUDIT_ACTIONS`: `podcast.approve`, `podcast.hide`, `podcast.reset_visibility`, `podcast.visibility_backfill`. Details carry `podcast_id`, title, old and new `public_pages`, tier, and reason. The introducer goes in `target_user_id`, so a user's audit history shows actions on feeds they brought in. Automatic trust crossings are logged (`feed_trust.changed`), not audited: they are not admin actions and would flood the log.
 
-**Alerts.** The spec #104 daily digest adds "N shows waiting for review". Spec #123's sweep may also feed this queue.
+**Alerts.** The spec #104 daily digest adds "N shows waiting for review". Spec #127's sweep may also feed this queue.
 
 ### 6. Entity pages must not leak private-feed mentions
 
@@ -241,7 +241,7 @@ Watch after the flip: `public_shell.served status=404` rate, sitemap URL count, 
 
 ## Testing
 
-- **FeedTrust unit:** each tier; the order (approved beats chart beats followed); chart match survives the show leaving `top_podcast_rankings`; suspended, banned, young and (once #121 lands) probation followers do not count; the introducer counts; settings changes take effect.
+- **FeedTrust unit:** each tier; the order (approved beats chart beats followed); chart match survives the show leaving `top_podcast_rankings`; suspended, banned, young and (once #125 lands) probation followers do not count; the introducer counts; settings changes take effect.
 - **Re-evaluation:** a second established follow makes a show public and bumps `visibility_changed_at`; an unfollow or a ban takes it back to `none`; the daily sweep promotes a show whose follower aged past the threshold.
 - **Gate:** for both backends, `is_podcast_public` and `list_public_episode_rows` across the 3 × 2 grid of `public_pages` × trusted, in both modes; synthetic is never public. A guard test fails if any repository file contains the literal `public_pages AND NOT`.
 - **Public API and shell** (extend `test_public_api.py`): unvetted show → API 404, shell 404 + `noindex`, absent from sitemap, absent from recent summaries and who-said-what; flipping to vetted or approving makes it appear after cache invalidation.
@@ -252,10 +252,10 @@ Watch after the flip: `public_shell.served status=404` rate, sitemap URL count, 
 
 ## Open questions
 
-1. **N and account age.** Is 2 established followers at 14 days right? A higher N protects more but keeps legitimate niche shows private longer. Spec #121's probation may make the age test redundant.
+1. **N and account age.** Is 2 established followers at 14 days right? A higher N protects more but keeps legitimate niche shows private longer. Spec #125's probation may make the age test redundant.
 2. **Signed-in direct links.** This spec keeps an unvetted show reachable by slug for any signed-in user, so sharing works (spec #117). The stricter reading, "followers and admins only", would 404 for everyone else. Is the sharing path worth the exposure to signed-in users?
 3. **Chart match by `rss_url`.** Exact URL match misses feeds whose URL changed (http/https, redirects). Should the chart test also match `apple_track_id` or the Apple link stored on the show (spec #87)?
 4. **Co-occurrence counts.** Filtering `related` by the public check hides private entities but the `episode_count` still includes private episodes. Do we compute public-only co-occurrence, or drop the count from the public payload?
 5. **Entity text written from private feeds.** An entity's description or enrichment could have been drafted from an unvetted show's context before a vetted show mentioned it. Does entity enrichment need a provenance check, or is Wikidata-sourced text enough?
 6. **Trust loss.** Should a show that was public and loses its second follower go private at once, or after a grace period, to avoid indexed pages flapping?
-7. **Spec #118 coupling.** #118 may want more tiers (for example `followed` split by count). The service should own the tier enum so both specs extend it together.
+7. **Spec #122 coupling.** #122 may want more tiers (for example `followed` split by count). The service should own the tier enum so both specs extend it together.

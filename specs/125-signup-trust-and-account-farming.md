@@ -3,8 +3,8 @@
 > **Status:** 📝 Draft (2026-11-17)
 > **Created:** 2026-11-17
 > **Updated:** 2026-11-17
-> **Priority:** Medium (severity #4 of the anti-abuse series 118–123). Every spec #104 quota is per account, and a Google account costs a farmer minutes. Twenty accounts turn 10 new feeds and 5 imports a day into 200 and 100.
-> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (signup gate, quotas, alerts, console; open question 5), [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md) (what one introduced feed may cost), [119-audio-duration-cap.md](119-audio-duration-cap.md), [120-spend-guardrails.md](120-spend-guardrails.md), [122-introduced-feed-visibility.md](122-introduced-feed-visibility.md), [123-abuse-triage-sweep.md](123-abuse-triage-sweep.md) (reads the signals defined here), [#95 product-analytics](95-product-analytics.md) (`signup_source`), [#94 public-pages](94-public-pages.md) (privacy page)
+> **Priority:** Medium (severity #4 of the anti-abuse series 122–127). Every spec #104 quota is per account, and a Google account costs a farmer minutes. Twenty accounts turn 10 new feeds and 5 imports a day into 200 and 100.
+> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (signup gate, quotas, alerts, console; open question 5), [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md) (what one introduced feed may cost), [123-audio-duration-cap.md](123-audio-duration-cap.md), [124-spend-guardrails.md](124-spend-guardrails.md), [126-introduced-feed-visibility.md](126-introduced-feed-visibility.md), [127-abuse-triage-sweep.md](127-abuse-triage-sweep.md) (reads the signals defined here), [#95 product-analytics](95-product-analytics.md) (`signup_source`), [#94 public-pages](94-public-pages.md) (privacy page)
 
 ---
 
@@ -17,7 +17,7 @@ This spec makes trust something an account earns:
 1. **Signup signals.** At account creation, record a salted hash of the IP prefix (/24 or /64), a coarse browser family, Google's `email_verified` and `hd` claims, and the signup source. The IP hash is deleted after 30 days.
 2. **Per-prefix signup cap.** Over N new accounts a day from one IP prefix, the next account is created *restricted* (it can read and follow existing shows, not bring in new ones) rather than refused. Runtime setting, env default, log-only first.
 3. **Probation.** New accounts start at trust level `new`, with tighter limits on the costly quotas (`feeds_introduced_per_day`, `imports_per_day`, `translations_per_day`). They become `established` after 7 days *and* real reading, with no quota hits. Implemented inside `QuotaService`, not beside it. Admins can promote or restrict.
-4. **Cluster alerts.** Alert when several accounts from one prefix bring in feeds or imports, or when a freshly brought-in feed is followed mostly by new or same-prefix accounts. That is the sock-puppet pattern spec 118 worries about.
+4. **Cluster alerts.** Alert when several accounts from one prefix bring in feeds or imports, or when a freshly brought-in feed is followed mostly by new or same-prefix accounts. That is the sock-puppet pattern spec 122 worries about.
 5. **Admin surfacing.** Trust and "same network" columns, a same-prefix panel on the user page, and an audited "ban all in cluster" action, in the console and the CLI.
 
 Single-user mode is unaffected.
@@ -45,8 +45,8 @@ Single-user mode is unaffected.
 
 A farmer scripts Google sign-ins, through one machine or a residential proxy pool, and uses each account up to its quota:
 
-- **Allowance multiplication.** Each account brings in 10 feeds and imports 5 episodes a day. Under spec #63 every introduced feed is processed for good. Spec 118 caps what one feed may cost; this spec caps how many accounts one actor can hold at full allowance.
-- **Looking trusted.** Sock-puppet accounts follow the farmer's own feed so it looks popular. Specs 118 and 122 treat follower count as a trust signal, so it has to count independent followers.
+- **Allowance multiplication.** Each account brings in 10 feeds and imports 5 episodes a day. Under spec #63 every introduced feed is processed for good. Spec 122 caps what one feed may cost; this spec caps how many accounts one actor can hold at full allowance.
+- **Looking trusted.** Sock-puppet accounts follow the farmer's own feed so it looks popular. Specs 122 and 126 treat follower count as a trust signal, so it has to count independent followers.
 - **Staying under alerts.** Nine signups an hour never trips `signup_spike`. Each account stays under its quota, so `quota_pressure` stays quiet too.
 
 Today's numbers make farming visible. Real signups run at about 10 a week (spec #111's graded cohorts), so 5 accounts from one network in a day are unusual.
@@ -65,8 +65,8 @@ Today's numbers make farming visible. Real signups run at about 10 a week (spec 
 - **Proving identity.** No phone, CAPTCHA or payment check. Google already does some of that, and it adds friction for everyone.
 - **Device fingerprinting.** No canvas, font or cookie fingerprint. The browser family is the only client trait kept.
 - **Storing full IP addresses** on accounts. Request logs keep them for 30 days as they do today. This spec stores none.
-- **Automatic bans.** As in spec #104, the system limits and alerts. Banning stays a human decision. LLM review of new accounts is spec 123.
-- **Per-feed cost.** Specs 118–120.
+- **Automatic bans.** As in spec #104, the system limits and alerts. Banning stays a human decision. LLM review of new accounts is spec 127.
+- **Per-feed cost.** Specs 122–124.
 
 ## Design
 
@@ -191,11 +191,11 @@ Each alert names the accounts (email, trust, age) and, for `follow_cluster`, the
 
 `signup_spike` stays as the global backstop.
 
-**Independent followers.** For specs 118 and 122, this spec defines one helper, `TrustSignals.independent_followers(podcast_id)`. It counts the feed's followers that are `established`, not banned, and come from distinct prefixes (accounts with no prefix count once each). "Follower count" means this whenever it is used as a trust signal, so sock puppets don't add to it.
+**Independent followers.** For specs 122 and 126, this spec defines one helper, `TrustSignals.independent_followers(podcast_id)`. It counts the feed's followers that are `established`, not banned, and come from distinct prefixes (accounts with no prefix count once each). "Follower count" means this whenever it is used as a trust signal, so sock puppets don't add to it.
 
-### 5. Signals for spec 123
+### 5. Signals for spec 127
 
-`TrustSignals.for_user(user_id)` returns one read model that spec 123's triage sweep consumes and the console shows:
+`TrustSignals.for_user(user_id)` returns one read model that spec 127's triage sweep consumes and the console shows:
 
 | Field | Source |
 |---|---|
@@ -267,7 +267,7 @@ Log-only first. Each phase is a PR.
 
 1. **Signals.** The table, the callback changes, the `email_verified` linking fix, retention cleanup, the privacy page. The cap runs with `signup_prefix_action = log`. The `signup_cluster` and `introducer_cluster` alerts go to the operator.
 2. **Trust levels.** The columns, probation limits in `QuotaService`, the promotion job and admin `set_trust`, with `TRUST_ENFORCE=false`. After two weeks, count `quota_would_refuse reason=trust` events from real accounts. If no real reader would have been refused, turn enforcement on.
-3. **Cap action and clusters.** Set `signup_prefix_action = restrict`. Add `follow_cluster` and `independent_followers` (specs 118 and 122 can start using it).
+3. **Cap action and clusters.** Set `signup_prefix_action = restrict`. Add `follow_cluster` and `independent_followers` (specs 122 and 126 can start using it).
 4. **Console and CLI.** Columns, the signup panel, `user cluster`, `user trust`, `ban-cluster`. The CLI parts can ship with Phase 1 if a farm shows up earlier.
 
 `docs/configuration.md` gains the new env vars. `CLAUDE.md` gains the `user cluster`, `user trust` and `user ban-cluster` commands.
@@ -307,7 +307,7 @@ Log-only first. Each phase is a PR.
 ## Open questions
 
 1. **IPv6 width.** /64 is a household, but a /48 costs an attacker nothing. Should the cap also count a /48 at a higher threshold (for example 10 a day)?
-2. **Residential proxy pools** defeat any prefix rule. Probation and `follow_cluster` are the defence there. Is browser family plus signup timing worth a fourth cluster rule, or is that spec 123's job?
+2. **Residential proxy pools** defeat any prefix rule. Probation and `follow_cluster` are the defence there. Is browser family plus signup timing worth a fourth cluster rule, or is that spec 127's job?
 3. **Probation limits.** 2 feeds and 2 imports a day for a week may block a real power user on day one. Phase 2's log-only fortnight should answer this. An onboarding flow that imports a whole OPML file would hit it first.
 4. **Telling the reader.** Should the new-account limit be visible up front (for example in Settings), or only in the refusal message as proposed?
 5. **Workspace domains.** A farmer with their own Workspace domain gets `email_verified` accounts with one `hd`. Should the cap also count accounts per `hd` (excluding large known domains)?

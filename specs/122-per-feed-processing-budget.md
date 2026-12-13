@@ -3,8 +3,8 @@
 > **Status:** 📝 Draft (2026-11-17)
 > **Created:** 2026-11-17
 > **Updated:** 2026-11-17
-> **Priority:** Critical (#1 of the anti-abuse series 118–123). One follow of a self-hosted feed commits the server to transcribing and summarising every episode that feed publishes, with no limit, so thestill can be used as a free transcription and summarisation API.
-> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (quotas, ledger, alerts, console this builds on), [#63 universal-follower-gate](63-universal-follower-gate.md) (processed = followed), [#48 refresh-feed-stage](48-refresh-feed-stage.md), [#74 refresh-on-open](74-refresh-on-open.md), [#88 import-outcomes-and-arriving-soon](88-import-outcomes-and-arriving-soon.md), [#75 llm-call-tracing](75-llm-call-tracing.md), [#122 introduced-feed-visibility](122-introduced-feed-visibility.md) (owns the `FeedTrust` predicate this spec consumes), [#121 signup-trust-and-account-farming](121-signup-trust-and-account-farming.md) (probation, `independent_followers`), [#119 audio-duration-cap](119-audio-duration-cap.md), [#120 spend-guardrails](120-spend-guardrails.md), [#123 abuse-triage-sweep](123-abuse-triage-sweep.md)
+> **Priority:** Critical (#1 of the anti-abuse series 122–127). One follow of a self-hosted feed commits the server to transcribing and summarising every episode that feed publishes, with no limit, so thestill can be used as a free transcription and summarisation API.
+> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (quotas, ledger, alerts, console this builds on), [#63 universal-follower-gate](63-universal-follower-gate.md) (processed = followed), [#48 refresh-feed-stage](48-refresh-feed-stage.md), [#74 refresh-on-open](74-refresh-on-open.md), [#88 import-outcomes-and-arriving-soon](88-import-outcomes-and-arriving-soon.md), [#75 llm-call-tracing](75-llm-call-tracing.md), [#126 introduced-feed-visibility](126-introduced-feed-visibility.md) (owns the `FeedTrust` predicate this spec consumes), [#125 signup-trust-and-account-farming](125-signup-trust-and-account-farming.md) (probation, `independent_followers`), [#123 audio-duration-cap](123-audio-duration-cap.md), [#124 spend-guardrails](124-spend-guardrails.md), [#127 abuse-triage-sweep](127-abuse-triage-sweep.md)
 
 ---
 
@@ -14,7 +14,7 @@ Spec #104 limits how many feeds a user can bring in (`feeds_introduced_per_day`,
 
 The attack is cheap. Host an RSS feed, follow it, publish audio. Thestill transcribes and summarises each episode, and the user reads the result on the web or through MCP. That is the "reseller / relay" pattern: a free door that costs compute, used to serve someone else's workload.
 
-This spec adds a **per-feed processing budget**. Each feed gets a rolling 24-hour allowance of automatically processed episodes and audio minutes, set by the feed's trust tier from the shared `FeedTrust` predicate of spec #122. A feed only one user follows, and that user brought in, gets a tight allowance. A feed on a top chart, or one an admin approved, has no limit. Episodes over the allowance are **held**, not dropped. They are released when the allowance refills or when an admin approves the feed, and they expire after a week. Audio minutes are attributed to the user who brought the feed in, with a cap across all their feeds, so bringing in more feeds does not multiply the allowance. A new `feed_volume` alert tells the operator when a feed is being held a lot.
+This spec adds a **per-feed processing budget**. Each feed gets a rolling 24-hour allowance of automatically processed episodes and audio minutes, set by the feed's trust tier from the shared `FeedTrust` predicate of spec #126. A feed only one user follows, and that user brought in, gets a tight allowance. A feed on a top chart, or one an admin approved, has no limit. Episodes over the allowance are **held**, not dropped. They are released when the allowance refills or when an admin approves the feed, and they expire after a week. Audio minutes are attributed to the user who brought the feed in, with a cap across all their feeds, so bringing in more feeds does not multiply the allowance. A new `feed_volume` alert tells the operator when a feed is being held a lot.
 
 ## Current state
 
@@ -31,7 +31,7 @@ This spec adds a **per-feed processing budget**. Each feed gets a rolling 24-hou
 | Feed introduction | `FollowPolicy` writes a `feed_introduced` usage row when a follow takes a feed from 0 to 1 followers | [follow_policy.py:93](../thestill/services/abuse/follow_policy.py#L93) |
 | Usage ledger | `usage_events` counts rows per user. `kind` is CHECK-constrained and there is no quantity column | [usage_event_repository.py:34](../thestill/repositories/usage_event_repository.py#L34), [postgres_schema.py:454](../thestill/repositories/postgres_schema.py#L454) |
 | Chart membership | `top_podcasts` (keyed on `rss_url`) and `top_podcast_rankings` (current rank per region). Joined to `podcasts` on `rss_url` | [postgres_schema.py:835](../thestill/repositories/postgres_schema.py#L835), [:849](../thestill/repositories/postgres_schema.py#L849) |
-| Curation | No podcast-level approved or curated flag today. "curated" exists only as a show-link source. Spec #122 adds `podcasts.trust_tier` and makes `public_pages = TRUE` mean "admin approved" | [postgres_schema.py:242](../thestill/repositories/postgres_schema.py#L242), [#122](122-introduced-feed-visibility.md) |
+| Curation | No podcast-level approved or curated flag today. "curated" exists only as a show-link source. Spec #126 adds `podcasts.trust_tier` and makes `public_pages = TRUE` mean "admin approved" | [postgres_schema.py:242](../thestill/repositories/postgres_schema.py#L242), [#126](126-introduced-feed-visibility.md) |
 | Episode duration | Feed-reported `itunes:duration`, stored as text and parsed on read | [postgres_schema.py:301](../thestill/repositories/postgres_schema.py#L301), [alerts.py:70](../thestill/services/abuse/alerts.py#L70) |
 | Spend breaker | Off by default (`ALERT_SPEND_BREAKER_MINUTES=0`). When on, it only pauses *new* feeds. Feeds that already have a follower keep processing | [config.py:580](../thestill/utils/config.py#L580), [alerts.py:254](../thestill/services/abuse/alerts.py#L254) |
 | "Arriving soon" | Lists only episodes of followed feeds that have an active task | [inbox_repository.py:32](../thestill/repositories/inbox_repository.py#L32) |
@@ -69,19 +69,19 @@ Variants the design must also close:
 ## Non-goals
 
 - **Imports and "Send to my inbox".** They already have `imports_per_day` (spec #104 §2.2). An episode started that way is not counted against its feed.
-- **Duration caps per episode.** See [#119 audio-duration-cap](119-audio-duration-cap.md).
-- **Dollar budgets.** See [#120 spend-guardrails](120-spend-guardrails.md). This spec limits by episodes and minutes, which are known before any money is spent.
-- **Detecting account farming.** See [#121 signup-trust-and-account-farming](121-signup-trust-and-account-farming.md). This spec only uses its result.
-- **Public visibility of introduced feeds.** See [#122 introduced-feed-visibility](122-introduced-feed-visibility.md).
+- **Duration caps per episode.** See [#123 audio-duration-cap](123-audio-duration-cap.md).
+- **Dollar budgets.** See [#124 spend-guardrails](124-spend-guardrails.md). This spec limits by episodes and minutes, which are known before any money is spent.
+- **Detecting account farming.** See [#125 signup-trust-and-account-farming](125-signup-trust-and-account-farming.md). This spec only uses its result.
+- **Public visibility of introduced feeds.** See [#126 introduced-feed-visibility](126-introduced-feed-visibility.md).
 - **Operator runs.** `thestill reprocess` (spec #106), the per-stage CLI commands and operator-initiated pipelines are not budgeted.
 
 ## Design
 
 ### Budget classes
 
-This spec does not define its own trust rule. It reads the feed's tier from `FeedTrust.tier(podcast_id)` in `thestill/services/feed_trust.py`, defined by [122-introduced-feed-visibility.md](122-introduced-feed-visibility.md), and maps it to a budget class. Spec #122 owns the tier enum, how tiers are computed and stored (`podcasts.trust_tier`), and when they are re-evaluated. Spec #121 defines probation and the `independent_followers` helper that "established" depends on.
+This spec does not define its own trust rule. It reads the feed's tier from `FeedTrust.tier(podcast_id)` in `thestill/services/feed_trust.py`, defined by [126-introduced-feed-visibility.md](126-introduced-feed-visibility.md), and maps it to a budget class. Spec #126 owns the tier enum, how tiers are computed and stored (`podcasts.trust_tier`), and when they are re-evaluated. Spec #125 defines probation and the `independent_followers` helper that "established" depends on.
 
-| `FeedTrust` tier | Meaning (spec #122) | Budget class | Budget |
+| `FeedTrust` tier | Meaning (spec #126) | Budget class | Budget |
 |---|---|---|---|
 | `admin` | An admin approved the show (`public_pages IS TRUE`) | `unlimited` | None |
 | `chart` | Its `rss_url` is in `top_podcasts` | `unlimited` | None |
@@ -92,14 +92,14 @@ A processing-only override, `podcasts.budget_override`, beats the mapping:
 
 | Override | Effect | Why it exists |
 |---|---|---|
-| `unlimited` | No budget, whatever the tier | Process a feed without making it public, which spec #122's approval would |
+| `unlimited` | No budget, whatever the tier | Process a feed without making it public, which spec #126's approval would |
 | `standard` | Tight budget, whatever the tier | A feed that earned `followed` or `chart` trust but is being abused |
 | `paused` | Zero. Every new episode is held | Stop a feed without banning anyone |
 | `NULL` | Use the mapping | Default |
 
-Sock puppets made this week don't make a feed `followed`, because spec #122 counts only established followers. `shared` still has a finite budget, so a set of aged sock puppets buys more allowance, not unlimited allowance. If spec #122 later splits `followed` by count (its open question 7), this mapping gains a row; it never re-derives the rule.
+Sock puppets made this week don't make a feed `followed`, because spec #126 counts only established followers. `shared` still has a finite budget, so a set of aged sock puppets buys more allowance, not unlimited allowance. If spec #126 later splits `followed` by count (its open question 7), this mapping gains a row; it never re-derives the rule.
 
-`admit` reads the stored tier, not a fresh evaluation, so the budget costs one column read. A follow or unfollow that changes the tier is picked up when spec #122's hooks re-evaluate it.
+`admit` reads the stored tier, not a fresh evaluation, so the budget costs one column read. A follow or unfollow that changes the tier is picked up when spec #126's hooks re-evaluate it.
 
 ### The two limits
 
@@ -108,11 +108,11 @@ A `standard` feed has two rolling 24-hour limits. An episode is admitted only if
 - **Per feed:** `episodes_per_day` (6) and `minutes_per_day` (240), counted over the feed's admitted episodes. The episode count catches many short episodes and lying durations. The minutes catch a few very long ones.
 - **Per introducer:** `introducer_minutes_per_day` (480), counted over every `standard` feed the same user introduced. Ten feeds share one allowance.
 
-**An episode longer than a whole window.** Spec #119's untrusted cap (360 minutes) is above `minutes_per_day` (240), so one legitimate long episode could never fit and would sit held until it expires. An episode whose minutes alone exceed a limit is admitted when that limit's window is otherwise empty, and it then fills the window. The episode count still bounds how often this can happen, and spec #119's cap bounds how long the episode can be.
+**An episode longer than a whole window.** Spec #123's untrusted cap (360 minutes) is above `minutes_per_day` (240), so one legitimate long episode could never fit and would sit held until it expires. An episode whose minutes alone exceed a limit is admitted when that limit's window is otherwise empty, and it then fills the window. The episode count still bounds how often this can happen, and spec #123's cap bounds how long the episode can be.
 
 Neither limit resets on a new follow. The window belongs to the feed, so unfollowing and refollowing gains nothing. A refollow from zero also costs a `feed_introduced` (spec #104).
 
-**Audio minutes** come from the feed-reported duration. A missing, zero or unparseable duration counts as `unknown_duration_minutes` (60). Once spec #119 measures real durations, the measured value replaces the reported one on the ledger row, so later admissions see the truth. Until then, the episode count bounds a lying feed.
+**Audio minutes** come from the feed-reported duration. A missing, zero or unparseable duration counts as `unknown_duration_minutes` (60). Once spec #123 measures real durations, the measured value replaces the reported one on the ledger row, so later admissions see the truth. Until then, the episode count bounds a lying feed.
 
 **Who the introducer is.** The user on the feed's most recent committed `feed_introduced` row, if they are still active and still follow it. Otherwise the earliest active current follower, the spec #104 §1.5 stand-in. Every followed feed therefore has an introducer. If the introducer is banned and other users still follow, the next earliest follower becomes the introducer for new rows.
 
@@ -131,7 +131,7 @@ One runtime setting, `feed_budget`, holds overrides merged over env defaults, li
 | `unknown_duration_minutes` | `FEED_BUDGET_UNKNOWN_DURATION_MINUTES` | 60 | |
 | `hold_max_age_days` | `FEED_BUDGET_HOLD_MAX_AGE_DAYS` | 7 | Older held episodes expire |
 
-The follower threshold and account age are spec #122's settings (`feed_trust_min_followers` and its account-age setting), not this spec's, so visibility and budget can't disagree about what "followed" means.
+The follower threshold and account age are spec #126's settings (`feed_trust_min_followers` and its account-age setting), not this spec's, so visibility and budget can't disagree about what "followed" means.
 
 A second setting, `feed_budget_overrides`, holds per-feed and per-user limits: `{"podcasts": {id: {"episodes_per_day": 20}}, "users": {id: {"introducer_minutes_per_day": 1200}}}`. It is edited through the same locked read-modify-write as `quota_overrides` (spec #104 implementation notes). Admins' own introduced feeds are not exempt: the budget class, not the role, decides. An admin can approve their own feed.
 
@@ -141,7 +141,7 @@ The new `Config` fields go beside the quota block ([config.py:557](../thestill/u
 
 | Change | Notes |
 |---|---|
-| `podcasts.budget_override text NULL CHECK (budget_override IN ('unlimited', 'standard', 'paused'))` | Admin override. `NULL` means use the `FeedTrust` mapping. `trust_tier` itself is added by spec #122 |
+| `podcasts.budget_override text NULL CHECK (budget_override IN ('unlimited', 'standard', 'paused'))` | Admin override. `NULL` means use the `FeedTrust` mapping. `trust_tier` itself is added by spec #126 |
 | `episodes.processing_held_at timestamptz NULL` | Set while an episode is held. Distinct from `auto_process_excluded`, which means "back catalog, never" |
 | New `feed_processing_events` | The budget ledger, below |
 
@@ -175,7 +175,7 @@ Only `standard` and `shared` feeds get rows. `unlimited` feeds skip the ledger. 
 
 **Why not `usage_events`.** That ledger counts one action per row per user, with reserve and commit states, and has no quantity column. Its `kind` CHECK would also need changing, which on SQLite means rebuilding the table. The budget needs per-feed counting, minutes, and a hold life cycle. A separate table keeps both simple. The spec #104 per-user views (`thestill user show`, the console, the digest) read the introducer's minutes from this table. See open question 5.
 
-Migration follows the three-part pattern in spec #104: an Alembic revision in [migrations/versions/](../thestill/migrations/versions/) (the next free number at merge; the head is 0028 today and spec #122 claims 0029), the same DDL in `postgres_schema.SCHEMA_SQL`, and the SQLite `CREATE TABLE` plus `ALTER TABLE` in `SqlitePodcastRepository._run_migrations`. The `processing_held_at` column also goes into the SQLite-to-Postgres promotion column list in [db_promotion.py](../thestill/utils/db_promotion.py), as `auto_process_excluded` does.
+Migration follows the three-part pattern in spec #104: an Alembic revision in [migrations/versions/](../thestill/migrations/versions/) (the next free number at merge; the head is 0028 today and spec #126 claims 0029), the same DDL in `postgres_schema.SCHEMA_SQL`, and the SQLite `CREATE TABLE` plus `ALTER TABLE` in `SqlitePodcastRepository._run_migrations`. The `processing_held_at` column also goes into the SQLite-to-Postgres promotion column list in [db_promotion.py](../thestill/utils/db_promotion.py), as `auto_process_excluded` does.
 
 The two candidate queries add `AND e.processing_held_at IS NULL`, so a held episode is not picked up again by the refresh sweep. `get_recent_unqueued_unprocessed_episodes` does not, because the seed goes through the budget anyway.
 
@@ -222,7 +222,7 @@ A job on the spec #104 periodic runner ([periodic_runner.py](../thestill/core/pe
 
 A feed that lost its last follower releases nothing (spec #63's rule). Its held episodes expire.
 
-When a feed becomes `unlimited` (a spec #122 approval, a chart match, or `budget_override = unlimited`), its held episodes are released at once, as `bypassed`. Spec #122's `FeedTrust.evaluate` logs `feed_trust.changed` on a crossing; the budget service listens for the same crossing, and the release job catches anything missed on its next tick.
+When a feed becomes `unlimited` (a spec #126 approval, a chart match, or `budget_override = unlimited`), its held episodes are released at once, as `bypassed`. Spec #126's `FeedTrust.evaluate` logs `feed_trust.changed` on a crossing; the budget service listens for the same crossing, and the release job catches anything missed on its next tick.
 
 ### What users see
 
@@ -236,7 +236,7 @@ The episode API gains `processing_held: bool` and `processing_expected_by: datet
 
 ### Admin and CLI
 
-New commands in the existing `podcast` group ([cli.py:5554](../thestill/cli.py#L5554)), beside spec #122's `approve`, `hide`, `reset-visibility` and `trust`. Approving a show for the public (`thestill podcast approve`, spec #122) also lifts its budget, since `admin` maps to `unlimited`. Like the spec #104 commands, they run straight against the database and print an explanation and exit 1 in single-user mode.
+New commands in the existing `podcast` group ([cli.py:5554](../thestill/cli.py#L5554)), beside spec #126's `approve`, `hide`, `reset-visibility` and `trust`. Approving a show for the public (`thestill podcast approve`, spec #126) also lifts its budget, since `admin` maps to `unlimited`. Like the spec #104 commands, they run straight against the database and print an explanation and exit 1 in single-user mode.
 
 ```bash
 thestill podcast budget [--over] [--json]                 # budgeted feeds: trust tier, budget class, 24h episodes/minutes, held count
@@ -246,16 +246,16 @@ thestill podcast release-held --podcast-id X [--episode <slug>]... [--all] [--dr
 thestill podcast budget-limit --podcast-id X episodes_per_day 20    # or "default"
 ```
 
-`release-held` enqueues held episodes outside the budget, marked `bypassed`. New audit actions, named like spec #122's `podcast.*` actions, are `podcast.set_budget`, `podcast.release_held` and `podcast.budget_limit`. `target_user_id` is the introducer, and `details` holds `podcast_id`, the old and new values, the reason and the episode count. The audit table has no podcast column, so the console filters these by action.
+`release-held` enqueues held episodes outside the budget, marked `bypassed`. New audit actions, named like spec #126's `podcast.*` actions, are `podcast.set_budget`, `podcast.release_held` and `podcast.budget_limit`. `target_user_id` is the introducer, and `details` holds `podcast_id`, the old and new values, the reason and the episode count. The audit table has no podcast column, so the console filters these by action.
 
 Console additions (spec #104 Phase 4):
 
-- **Budget view on the "Feeds" tab** that spec #122 adds (multi-user only): one row per budgeted feed, with title, introducer, established followers, trust tier, budget class, 24h episodes and minutes against the limit, and held count. The default sort is held count in the last 24 hours. Actions: Approve (spec #122's), Budget override (unlimited, standard, paused, auto), Release held, Limits.
-- **`/admin/users/:id`**: the follows list, which spec #122 already extends with tier and visibility, also shows each introduced feed's budget class and held count, and the usage block shows the introducer's minutes against their cap.
+- **Budget view on the "Feeds" tab** that spec #126 adds (multi-user only): one row per budgeted feed, with title, introducer, established followers, trust tier, budget class, 24h episodes and minutes against the limit, and held count. The default sort is held count in the last 24 hours. Actions: Approve (spec #126's), Budget override (unlimited, standard, paused, auto), Release held, Limits.
+- **`/admin/users/:id`**: the follows list, which spec #126 already extends with tier and visibility, also shows each introduced feed's budget class and held count, and the usage block shows the introducer's minutes against their cap.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/admin/feeds/budget` | The list. Query: `trust_tier`, `budget_class`, `over`, `q`, pagination. Sits beside spec #122's `/api/admin/feeds/review` |
+| GET | `/api/admin/feeds/budget` | The list. Query: `trust_tier`, `budget_class`, `over`, `q`, pagination. Sits beside spec #126's `/api/admin/feeds/review` |
 | GET | `/api/admin/feeds/{podcast_id}/budget` | Detail with held episodes |
 | PUT | `/api/admin/feeds/{podcast_id}/budget` | Body `{override, reason}`. `override` may be `auto` |
 | POST | `/api/admin/feeds/{podcast_id}/release` | Body `{episode_ids?}`. Empty releases all |
@@ -269,7 +269,7 @@ A new rule in `AlertService.evaluate` ([alerts.py:176](../thestill/services/abus
 |---|---|---|---|
 | `feed_volume` | One feed has ≥ N `held` rows created in the last 24 hours | 10 | `ALERT_FEED_VOLUME` |
 
-It is de-duplicated per feed (`alerts.last_sent.feed_volume.<podcast_id>`), once an hour like the others. The message names the feed, its introducer's email, the established follower count, and the admitted and held numbers. It suggests the obvious actions: `thestill podcast approve --podcast-id X` (spec #122) for a real show, `thestill podcast set-budget --podcast-id X unlimited` to process it without making it public, or `thestill user ban <email> --remove-introduced-feeds` for abuse. Machine-facing `details` carry ids and numbers only, as spec #104 requires.
+It is de-duplicated per feed (`alerts.last_sent.feed_volume.<podcast_id>`), once an hour like the others. The message names the feed, its introducer's email, the established follower count, and the admitted and held numbers. It suggests the obvious actions: `thestill podcast approve --podcast-id X` (spec #126) for a real show, `thestill podcast set-budget --podcast-id X unlimited` to process it without making it public, or `thestill user ban <email> --remove-introduced-feeds` for abuse. Machine-facing `details` carry ids and numbers only, as spec #104 requires.
 
 With `enforce` off, the rule counts would-hold decisions instead, so Phase 1 shows which feeds the budget would catch.
 
@@ -278,19 +278,19 @@ The digest gains "Feeds over budget (24h)": the top 5 feeds by held count, and t
 ## Edge cases
 
 - **Legitimate daily news.** An hourly bulletin publishes 24 short episodes a day. If it is on a chart, it is `unlimited`. If several established users follow it, it is `followed`, so `shared`, and fits. If one user brought it in and nobody else follows it, it gets 6 a day, newest first, and `feed_volume` fires. The operator approves it once, or sets `budget_override = unlimited`. This is the main cost of the design, and the reason the alert exists.
-- **Chart feed with a different URL.** Spec #122's chart match is on `rss_url`. A charted show added through a redirect or a different scheme is `none`, so `standard`, until an admin approves it. See open question 1.
+- **Chart feed with a different URL.** Spec #126's chart match is on `rss_url`. A charted show added through a redirect or a different scheme is `none`, so `standard`, until an admin approves it. See open question 1.
 - **Unfollow and refollow.** The window belongs to the feed and survives. The re-seed of the newest 2 goes through `admit`, and the refollow costs a `feed_introduced`.
-- **Several accounts following an attacker feed.** New accounts aren't established, so the feed stays `none` and `standard`. Aged accounts make it `followed` and `shared`, which is still capped, and `feed_volume` still fires on holds. Spec #121 handles the accounts themselves.
+- **Several accounts following an attacker feed.** New accounts aren't established, so the feed stays `none` and `standard`. Aged accounts make it `followed` and `shared`, which is still capped, and `feed_volume` still fires on holds. Spec #125 handles the accounts themselves.
 - **Ban.** Spec #104 moves the banned user's follows aside. A feed with no followers left stops: the release job skips it and its holds expire. If others still follow, the next earliest active follower becomes the introducer for new rows. `--remove-introduced-feeds` behaves as today. Unbanning restores follows, and held episodes that haven't expired are released on the next tick.
 - **Tier changes mid-window.** The window is recomputed at each `admit` from rows with `counted_at` in the last 24 hours. A feed that drops from `followed` to `none` (followers left, or one was banned) may already be over the `standard` limit, and simply holds until it isn't.
 - **Feeds brought in before this spec.** They have no rows. Their first refresh after rollout starts the window. Episodes already queued are not touched.
-- **Operator-added feeds.** If `thestill add` in multi-user mode leaves a feed with no follower, the follower gate already stops it. If it follows on the operator's behalf, the feed is budgeted like any other until approved (spec #122) or given `budget_override = unlimited`. See open question 6.
+- **Operator-added feeds.** If `thestill add` in multi-user mode leaves a feed with no follower, the follower gate already stops it. If it follows on the operator's behalf, the feed is budgeted like any other until approved (spec #126) or given `budget_override = unlimited`. See open question 6.
 
 ## Rollout
 
 1. **Phase 1: record only.** Schema, `FeedBudgetService` with `enforce = false`, the call sites, and the read-only `thestill podcast budget`. Every decision is written, held episodes are still enqueued, and `feed_budget_would_hold` is logged. Run it for a week. Check the defaults against real feeds with `thestill podcast budget --over`. Approve the legitimate high-volume feeds in advance.
-2. **Phase 2: enforce.** Holds, `processing_held_at`, the release and expiry job, the user-facing labels and Arriving-soon change, `set-budget`, `release-held`, `budget-limit`, the audit actions. Phase 2 needs spec #122's Phase 1 (`FeedTrust` and `trust_tier`); until then Phase 1 here can only log with every feed treated as `none` except charted ones. Flip `enforce` with `thestill settings set feed_budget '{"enforce": true}'`, then change the env default in a later release.
-3. **Phase 3: visibility.** The `feed_volume` alert, the digest section, the budget view on spec #122's Feeds tab and the user-page additions.
+2. **Phase 2: enforce.** Holds, `processing_held_at`, the release and expiry job, the user-facing labels and Arriving-soon change, `set-budget`, `release-held`, `budget-limit`, the audit actions. Phase 2 needs spec #126's Phase 1 (`FeedTrust` and `trust_tier`); until then Phase 1 here can only log with every feed treated as `none` except charted ones. Flip `enforce` with `thestill settings set feed_budget '{"enforce": true}'`, then change the env default in a later release.
+3. **Phase 3: visibility.** The `feed_volume` alert, the digest section, the budget view on spec #126's Feeds tab and the user-page additions.
 
 `docs/configuration.md` gains the new env vars. `docs/web-server.md` and `specs/02-api-reference.md` gain the admin routes. `CLAUDE.md` gains the `thestill podcast budget`, `set-budget` and `release-held` lines.
 
@@ -308,17 +308,17 @@ The digest gains "Feeds over budget (24h)": the top 5 feeds by held count, and t
 - **Window:** unfollow and refollow by the sole follower doesn't reset the count. A held episode is not picked up again by the next refresh.
 - **Concurrency, against Postgres and SQLite:** two refreshes of the same feed in parallel admit at most the limit between them. Parallel `admit` calls for two feeds of one introducer respect the introducer cap. No deadlock between `admit` and a follow.
 - **Release and expiry:** the job releases held episodes newest first once rows leave the window. It releases nothing for a feed with no followers. It expires holds older than `hold_max_age_days` and sets `auto_process_excluded`.
-- **Admin:** a spec #122 approval or `set-budget unlimited` releases holds as `bypassed`. `release-held` enqueues outside the budget. Every write produces an audit entry. Routes are admin-only.
+- **Admin:** a spec #126 approval or `set-budget unlimited` releases holds as `bypassed`. `release-held` enqueues outside the budget. Every write produces an audit entry. Routes are admin-only.
 - **Alerts:** `feed_volume` fires once per feed per hour at the threshold and names the introducer. With `enforce` off, it counts would-holds.
 - **User-facing:** a held episode appears in Arriving soon for followers with `processing_held: true` and an expected time. It appears there for no one else.
 - **Single-user mode:** `admit` is a pass-through, nothing is written, and the existing suite passes unchanged.
 
 ## Open questions
 
-1. **Chart matching.** Exact `rss_url` equality misses charted shows whose feed URL differs (scheme, trailing slash, redirect). That is spec #122's predicate to fix (for example by also matching `apple_url_source = 'chart'` or a normalised URL); this spec inherits whatever it decides.
-2. **Measured duration.** This spec assumes spec #119 records a measured duration early enough (at download, or from the transcription provider) to correct the ledger. Whether Dalston's URL path, which skips the download, reports duration before transcription finishes is unverified.
-3. **Default limits.** 6 episodes, 240 and 480 minutes are guesses meant to fit a few daily shows per user. Phase 1 data decides. Should the limits become per-cost rather than per-minute once spec #120 has a dollar figure per stage?
+1. **Chart matching.** Exact `rss_url` equality misses charted shows whose feed URL differs (scheme, trailing slash, redirect). That is spec #126's predicate to fix (for example by also matching `apple_url_source = 'chart'` or a normalised URL); this spec inherits whatever it decides.
+2. **Measured duration.** This spec assumes spec #123 records a measured duration early enough (at download, or from the transcription provider) to correct the ledger. Whether Dalston's URL path, which skips the download, reports duration before transcription finishes is unverified.
+3. **Default limits.** 6 episodes, 240 and 480 minutes are guesses meant to fit a few daily shows per user. Phase 1 data decides. Should the limits become per-cost rather than per-minute once spec #124 has a dollar figure per stage?
 4. **Asking for approval.** Should a follower be able to press "Ask to process this show" on a held episode, which writes to the admin console? This spec leaves the label informational.
-5. **One ledger or two.** If spec #120 adds a quantity or cost column to `usage_events`, should `feed_processing_events` fold into it as a new kind? The hold life cycle would still need the episode column.
-6. **Operator-added feeds in multi-user mode.** Whether `thestill add` on a hosted server creates a follow, and for whom, wasn't checked. If it follows as an admin, should operator-added feeds be approved (spec #122) on add?
-7. **Public pages.** Should held and expired episodes of a `standard` feed appear on public pages at all? This overlaps with spec #122.
+5. **One ledger or two.** If spec #124 adds a quantity or cost column to `usage_events`, should `feed_processing_events` fold into it as a new kind? The hold life cycle would still need the episode column.
+6. **Operator-added feeds in multi-user mode.** Whether `thestill add` on a hosted server creates a follow, and for whom, wasn't checked. If it follows as an admin, should operator-added feeds be approved (spec #126) on add?
+7. **Public pages.** Should held and expired episodes of a `standard` feed appear on public pages at all? This overlaps with spec #126.

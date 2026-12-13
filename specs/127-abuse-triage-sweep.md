@@ -3,9 +3,9 @@
 > **Status:** 📝 Draft (2026-11-17)
 > **Created:** 2026-11-17
 > **Updated:** 2026-11-17
-> **Priority:** Low (#6 of 6 in the anti-abuse series). A detective control: it finds and explains abuse the preventive specs (#118–#122) let through or only half-stop. It prevents nothing on its own.
+> **Priority:** Low (#6 of 6 in the anti-abuse series). A detective control: it finds and explains abuse the preventive specs (#122–#126) let through or only half-stop. It prevents nothing on its own.
 > **Author:** Product & Engineering
-> **Related:** [104-abuse-prevention-and-user-admin.md](104-abuse-prevention-and-user-admin.md) (alerts, digest, console, audit log, usage ledger: everything this builds on), [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md), [119-audio-duration-cap.md](119-audio-duration-cap.md), [120-spend-guardrails.md](120-spend-guardrails.md), [121-signup-trust-and-account-farming.md](121-signup-trust-and-account-farming.md), [122-introduced-feed-visibility.md](122-introduced-feed-visibility.md) (signals this spec consumes), [96-prompt-injection-hardening.md](96-prompt-injection-hardening.md) (untrusted text in prompts), [53-eval-runs-and-summary-rubric.md](53-eval-runs-and-summary-rubric.md) (eval machinery for the label set), [78-remote-mcp-access.md](78-remote-mcp-access.md), [109-mcp-oauth.md](109-mcp-oauth.md), [112-mcp-inbox-import.md](112-mcp-inbox-import.md) (MCP signals)
+> **Related:** [104-abuse-prevention-and-user-admin.md](104-abuse-prevention-and-user-admin.md) (alerts, digest, console, audit log, usage ledger: everything this builds on), [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md), [123-audio-duration-cap.md](123-audio-duration-cap.md), [124-spend-guardrails.md](124-spend-guardrails.md), [125-signup-trust-and-account-farming.md](125-signup-trust-and-account-farming.md), [126-introduced-feed-visibility.md](126-introduced-feed-visibility.md) (signals this spec consumes), [96-prompt-injection-hardening.md](96-prompt-injection-hardening.md) (untrusted text in prompts), [53-eval-runs-and-summary-rubric.md](53-eval-runs-and-summary-rubric.md) (eval machinery for the label set), [78-remote-mcp-access.md](78-remote-mcp-access.md), [109-mcp-oauth.md](109-mcp-oauth.md), [112-mcp-inbox-import.md](112-mcp-inbox-import.md) (MCP signals)
 
 ---
 
@@ -57,8 +57,8 @@ The sweep is **report-only**. It never suspends, bans, hides a feed or changes a
 ## Non-goals
 
 - **Automatic suspension or banning.** See [Why no auto-suspend](#why-no-auto-suspend).
-- **Real-time detection.** Quotas, the duration cap (spec #119), the feed budget (spec #118) and spend guardrails (spec #120) stop spend as it happens. The sweep looks back.
-- **New signals.** The sweep reads what specs #104 and #118–#122 record. Where a signal is missing (MCP tool volume), it says so rather than adding collection here.
+- **Real-time detection.** Quotas, the duration cap (spec #123), the feed budget (spec #122) and spend guardrails (spec #124) stop spend as it happens. The sweep looks back.
+- **New signals.** The sweep reads what specs #104 and #122–#126 record. Where a signal is missing (MCP tool volume), it says so rather than adding collection here.
 - **Content moderation.** Categories are about cost abuse, not about what a podcast says.
 - **A support desk.** No user-facing path, LLM or MCP tool can read or change a review, or change account status.
 
@@ -76,7 +76,7 @@ Steps:
 4. Skip a candidate whose evidence hash equals the last decided review for that subject (nothing new since the operator looked).
 5. Keep the top `ABUSE_TRIAGE_MAX_CANDIDATES` (default 25) by score.
 6. Classify the top `ABUSE_TRIAGE_MAX_LLM_PER_SWEEP` (default 10) if the LLM is enabled and under the daily budget (§5). The rest stay rules-only.
-7. Upsert into `abuse_reviews` (§6), queue feed verdicts for spec #122 (§8), send the high-confidence ping (§9).
+7. Upsert into `abuse_reviews` (§6), queue feed verdicts for spec #126 (§8), send the high-confidence ping (§9).
 8. Log `abuse_triage_swept` with counts: candidates, classified, skipped for budget, LLM failures.
 
 ### 2. Candidate rules
@@ -87,17 +87,17 @@ Each rule is a small function returning `(subject, rule_id, weight, facts)`, whe
 |---|---|---|---|
 | `new_account_costly` | user | Account under 24h old with any `feed_introduced`, `import`, `translation` or `narration` | `created_since`, `usage_events` |
 | `feeds_unpodcastlike` | feed + its introducer | A feed brought in within the window with two or more of: ≤ 2 episodes, median episode over 2h, no category, no `apple_url`, enclosure host unlike the feed host, language differs from the introducer's other follows | podcast and episode rows |
-| `bare_audio_imports` | user | ≥ 2 `bare_audio` imports in 24h, or any over the spec #119 cap | `derive_episode_origin`, spec #119 refusals |
+| `bare_audio_imports` | user | ≥ 2 `bare_audio` imports in 24h, or any over the spec #123 cap | `derive_episode_origin`, spec #123 refusals |
 | `quota_pressure` | user | Any `quota_exceeded` in 24h, or ≥ 80% of `feeds_introduced_per_day` or `imports_per_day` used | `usage_events` |
 | `rate_limited` | user | ≥ 10 rate-limit hits on the sweeping worker | `user_rate_limit_hits` (a per-worker lower bound, as in spec #104 §3.2) |
-| `feed_budget` | feed | Episodes held or a `feed_volume` alert from spec #118 | spec #118 |
-| `spend_outlier` | user | Top of the spec #120 per-user cost attribution and over its threshold | spec #120 |
-| `signup_cluster` | user | Member of a spec #121 IP-prefix cluster, or on probation and doing costly things | spec #121 |
+| `feed_budget` | feed | Episodes held or a `feed_volume` alert from spec #122 | spec #122 |
+| `spend_outlier` | user | Top of the spec #124 per-user cost attribution and over its threshold | spec #124 |
+| `signup_cluster` | user | Member of a spec #125 IP-prefix cluster, or on probation and doing costly things | spec #125 |
 | `mcp_new_heavy` | user | MCP token or OAuth grant created within 24h of signup, plus any costly usage | `mcp_tokens`, OAuth grants |
 
 Rules owned by a sibling spec ship when that spec does. Until then the rule is absent, not stubbed. `mcp_new_heavy` is weak because tool-call volume is not recorded; see open question 3.
 
-A user is also a candidate when one of their feeds is. A feed is a candidate in its own right so the spec #122 queue gets a verdict even when the introducer looks ordinary.
+A user is also a candidate when one of their feeds is. A feed is a candidate in its own right so the spec #126 queue gets a verdict even when the introducer looks ordinary.
 
 ### 3. Evidence snapshot
 
@@ -183,15 +183,15 @@ Three-part pattern as in spec #104: the next free Alembic revision, `postgres_sc
 | GET | `/api/admin/reviews/{id}` | One review with its evidence |
 | POST | `/api/admin/reviews/{id}/decision` | Body `{decision, label, reason?, note?}` |
 
-The decision route maps to the existing service calls with `Actor.web(admin.id)`: `suspend`, `ban` (with `remove_introduced_feeds` for `ban_and_remove_feeds`), `remove_introduced_feeds`. `quota_override` and `feed_hidden` only record the decision: the admin makes the change on the user page or in the spec #122 queue, which audit it themselves. `no_action` needs a `label`. The review row and the action are written in that order: the action first, so a failed action leaves the review open. A new audit action, `review.decide`, records the review id, decision and label.
+The decision route maps to the existing service calls with `Actor.web(admin.id)`: `suspend`, `ban` (with `remove_introduced_feeds` for `ban_and_remove_feeds`), `remove_introduced_feeds`. `quota_override` and `feed_hidden` only record the decision: the admin makes the change on the user page or in the spec #126 queue, which audit it themselves. `no_action` needs a `label`. The review row and the action are written in that order: the action first, so a failed action leaves the review open. A new audit action, `review.decide`, records the review id, decision and label.
 
 **Reason text.** Suspend and ban need a reason. The dialog pre-fills it from the fired rules ("triage: 6 feeds brought in on day 1, 3 bare-audio imports"), never from the model's rationale. Model text never becomes an audited reason unless an admin types it.
 
 **Page.** `pages/admin/AdminReview.tsx`, nav entry "Review" with an open count badge, `multiUserOnly: true`. One card per review: subject and link to `/admin/users/:id` or the podcast page, the rules with their numbers, the verdict with confidence, the rationale as plain text (not Markdown, per spec #96 Rule 4), and the untrusted text collapsed under "Feed text (untrusted)". Buttons: Looks fine, Suspend, Ban, Open user page. Each confirms. The user detail page shows that user's reviews under History.
 
-### 8. Feeds and the spec #122 queue
+### 8. Feeds and the spec #126 queue
 
-For a feed subject the sweep writes a *suggested* verdict (category, confidence, rationale, review id) onto the feed's entry in the spec #122 review queue, if it has one. The suggestion is a hint shown beside the feed; it never changes the feed's visibility. Deciding the feed there marks the linked review `decided` with `decision = feed_hidden` or `no_action`.
+For a feed subject the sweep writes a *suggested* verdict (category, confidence, rationale, review id) onto the feed's entry in the spec #126 review queue, if it has one. The suggestion is a hint shown beside the feed; it never changes the feed's visibility. Deciding the feed there marks the linked review `decided` with `decision = feed_hidden` or `no_action`.
 
 ### 9. Digest and pings
 
@@ -220,7 +220,7 @@ Env defaults: `ABUSE_TRIAGE_ENABLED` (false until rollout step 2), `ABUSE_TRIAGE
 The prompt that inspired this spec auto-bans when confident. We considered an off-by-default `auto_suspend` and leave it out:
 
 - **Spec #104 decided against it**, and the reasons hold: a wrong suspension of a real user costs more than a day of transcription. Real users are scarce right now (spec #111's activation numbers are single digits a week), and a suspended newcomer does not come back.
-- **The spend is already contained.** Quotas cap each account per day, specs #118–#120 cap per feed, per episode and per dollar, and the spend breaker pauses new feeds. What auto-suspend would save is at most a few hours of capped spend between the sweep and the operator reading the ping.
+- **The spend is already contained.** Quotas cap each account per day, specs #122–#124 cap per feed, per episode and per dollar, and the spend breaker pauses new feeds. What auto-suspend would save is at most a few hours of capped spend between the sweep and the operator reading the ping.
 - **The classifier reads attacker-controlled text.** A switch that lets the LLM's verdict suspend someone turns the feed description into an input to account status. Rules alone could trigger it safely, but then it is just another quota, and quotas already exist.
 - **It complicates every later decision.** A suspended account needs a reinstate path and a reason for the user. Today that is always a person.
 
@@ -233,7 +233,7 @@ Feed titles, descriptions, episode titles and transcript excerpts are written by
 - **Fence.** Every untrusted field goes through `wrap_untrusted(..., label="METADATA")` or `label="TRANSCRIPT"`, capped as in §3, and the system prompt ends with `UNTRUSTED_CONTENT_PREAMBLE`. Until spec #96's `cap` helper lands, triage caps locally and logs `prompt_input_capped`.
 - **Facts outside the fence.** Numbers come from code and sit in their own block. The prompt says the category must follow from the facts, and that feed text can only *explain* facts, never outweigh them.
 - **Rules are ground truth for selection.** The LLM only labels candidates the rules chose. Injected text can make a verdict milder; it cannot keep a subject out of the queue, lower its rule score or remove the rule list from the card.
-- **No tools, no actions.** The call is `generate_structured` with nothing bound. Nothing the verdict says is executed. The only effects of a verdict are a row, a ping and a hint in the spec #122 queue, each read by a person.
+- **No tools, no actions.** The call is `generate_structured` with nothing bound. Nothing the verdict says is executed. The only effects of a verdict are a row, a ping and a hint in the spec #126 queue, each read by a person.
 - **Output is data.** Category and confidence are enums. Rationale is capped, scrubbed, shown as plain text and never reused as an audit reason. `cited_facts` must name real facts keys.
 - **Disagreement is a signal.** A review where the rule score is in the top quartile but the verdict is `ordinary_listener` at `high` confidence is flagged "verdict disagrees with rules" on the card, which is what a successful injection looks like.
 - **No unban path.** Nothing reachable by a user, by MCP, or by an LLM can change status or decide a review. Reinstate stays an admin action in the console or CLI. The MCP server gains no triage tool.
@@ -243,7 +243,7 @@ Feed titles, descriptions, episode titles and transcript excerpts are written by
 
 1. **Rules-only.** Table, rules that exist today (`new_account_costly`, `feeds_unpodcastlike`, `bare_audio_imports`, `quota_pressure`, `rate_limited`, `mcp_new_heavy`), review queue, digest block, CLI. `llm_enabled` false. Run a week with `thestill abuse-triage run --dry-run` against production to check the queue size stays in single digits a day; tune weights.
 2. **Classifier.** Prompt v1, budget caps, ping. Turn on `llm_enabled`. Label a few weeks of decisions, then export the first eval set.
-3. **Sibling rules.** `feed_budget`, `spend_outlier`, `signup_cluster` and the spec #122 hint, each with its sibling spec.
+3. **Sibling rules.** `feed_budget`, `spend_outlier`, `signup_cluster` and the spec #126 hint, each with its sibling spec.
 
 Docs: `docs/configuration.md` (env vars), `docs/web-server.md` and `specs/02-api-reference.md` (routes), `CLAUDE.md` (`thestill abuse-triage`), `specs/README.md` (index row).
 
@@ -272,7 +272,7 @@ Docs: `docs/configuration.md` (env vars), `docs/web-server.md` and `specs/02-api
 ## Open questions
 
 1. **Look-back beyond 24h.** Slow abuse (one feed a day for a month) never looks unusual in a 24h window. Add a weekly sweep over 7-day counts, or a 7-day column in each rule?
-2. **Who is the subject for clusters.** A spec #121 cluster of eight accounts could be one review (the cluster) or eight. One review per cluster is easier to act on but needs a third `subject_type`.
+2. **Who is the subject for clusters.** A spec #125 cluster of eight accounts could be one review (the cluster) or eight. One review per cluster is easier to act on but needs a third `subject_type`.
 3. **MCP tool volume.** Only `last_used_at` and IP are stored, so `content_extraction` has little to go on. Counting MCP tool calls per user into `usage_events` (a cheap `mcp_call` kind, no quota) would fix it, but belongs with spec #78 or #112, not here.
 4. **Should rules-only reviews ping?** Today only a high-confidence verdict pings. A very high rule score with the LLM off might deserve a ping too.
 5. **Label vocabulary drift.** If admins keep labelling `unclear` cases as a new kind of abuse, the category list needs a new entry and a prompt bump. Who reviews that, and how often?

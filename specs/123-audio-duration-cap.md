@@ -3,8 +3,8 @@
 > **Status:** 📝 Draft (2026-11-17)
 > **Created:** 2026-11-17
 > **Updated:** 2026-11-17
-> **Priority:** High (#2 of the anti-abuse series 118–123). Nothing limits how long an episode is. One import of a 100-hour file is transcribed and run through every LLM stage, and the only ceiling is a 2 GiB download cap that a low-bitrate file never reaches.
-> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (runtime settings, quotas, alerts, `QUOTA_ENFORCE` pattern), [#03 error-handling](03-error-handling.md), [#49 queue-auto-healing-and-recovery](49-queue-auto-healing-and-recovery.md) (healer, `error_class`), [#106 episode-reprocess](106-episode-reprocess.md), [#88 import-outcomes-and-arriving-soon](88-import-outcomes-and-arriving-soon.md), [#112 mcp-inbox-import](112-mcp-inbox-import.md) (fixed-wording import errors), [#116 timestamp-drift-alignment](116-timestamp-drift-alignment.md) (the Dalston URL path in production), [#63 universal-follower-gate](63-universal-follower-gate.md). Siblings: [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md), [120-spend-guardrails.md](120-spend-guardrails.md), [121-signup-trust-and-account-farming.md](121-signup-trust-and-account-farming.md), [122-introduced-feed-visibility.md](122-introduced-feed-visibility.md), [123-abuse-triage-sweep.md](123-abuse-triage-sweep.md)
+> **Priority:** High (#2 of the anti-abuse series 122–127). Nothing limits how long an episode is. One import of a 100-hour file is transcribed and run through every LLM stage, and the only ceiling is a 2 GiB download cap that a low-bitrate file never reaches.
+> **Related:** [#104 abuse-prevention-and-user-admin](104-abuse-prevention-and-user-admin.md) (runtime settings, quotas, alerts, `QUOTA_ENFORCE` pattern), [#03 error-handling](03-error-handling.md), [#49 queue-auto-healing-and-recovery](49-queue-auto-healing-and-recovery.md) (healer, `error_class`), [#106 episode-reprocess](106-episode-reprocess.md), [#88 import-outcomes-and-arriving-soon](88-import-outcomes-and-arriving-soon.md), [#112 mcp-inbox-import](112-mcp-inbox-import.md) (fixed-wording import errors), [#116 timestamp-drift-alignment](116-timestamp-drift-alignment.md) (the Dalston URL path in production), [#63 universal-follower-gate](63-universal-follower-gate.md). Siblings: [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md), [124-spend-guardrails.md](124-spend-guardrails.md), [125-signup-trust-and-account-farming.md](125-signup-trust-and-account-farming.md), [126-introduced-feed-visibility.md](126-introduced-feed-visibility.md), [127-abuse-triage-sweep.md](127-abuse-triage-sweep.md)
 
 ---
 
@@ -53,17 +53,17 @@ There is no local database in this checkout (`data/` is absent), so the duration
 
 **Imports.** A signed-in user hosts a single MP3 at 32 kbps mono, 149 hours long, just under 2 GiB, on any web server. They import it five times a day under five URLs (the canonical id is a hash of the normalised URL, so a query string change is a new episode). `BareAudioResolver` makes no network call, so the import succeeds instantly and charges one `imports_per_day` each. In production the episode starts at transcribe, and Dalston fetches the URL itself, so the 2 GiB cap is never checked.
 
-Rough cost per day, per account, using illustrative figures (spec #120 will give real ones):
+Rough cost per day, per account, using illustrative figures (spec #124 will give real ones):
 
 - Audio: 5 × 149 h ≈ 745 audio hours.
 - LLM: speech runs about 9,000 words, or 12,000 tokens, per hour. Clean reads and rewrites the transcript; summarize and entity extraction read it again. That is about 40k input and 15k output tokens per audio hour, or roughly $0.35 per hour at $3 / $15 per million tokens. About $260 a day.
 - GPU: 745 hours of audio on the single Dalston node, which transcribes for every user. Every followed show's new episodes wait behind it.
 
-A 16 kbps file doubles all of this. Spec #121's account farming multiplies it by the number of accounts.
+A 16 kbps file doubles all of this. Spec #125's account farming multiplies it by the number of accounts.
 
 **YouTube imports.** A YouTube video of up to 12 hours (YouTube's own upload limit) goes through yt-dlp with no size cap, then downsample decodes it into memory with pydub. Twelve hours of 48 kHz stereo is about 8 GB of PCM, on a 4 GiB host ([66-aws-single-ec2-hosting.md](66-aws-single-ec2-hosting.md)). That is an outage, not just a bill.
 
-**Feeds.** A user introduces a feed they control (10 a day under spec #104). Following it seeds the newest 2 episodes and then every new one. Each episode is 100 hours, with `itunes:duration` either absent or set to `00:45:00`. Spec #118 caps how many episodes per feed; nothing caps how long each one is.
+**Feeds.** A user introduces a feed they control (10 a day under spec #104). Following it seeds the newest 2 episodes and then every new one. Each episode is 100 hours, with `itunes:duration` either absent or set to `00:45:00`. Spec #122 caps how many episodes per feed; nothing caps how long each one is.
 
 **With this spec** at the 6-hour default, the import case drops to 5 × 6 = 30 audio hours a day, about 25 times less, and the YouTube case never reaches downsample.
 
@@ -78,8 +78,8 @@ A 16 kbps file doubles all of this. Spec #121's account farming multiplies it by
 
 ## Non-goals
 
-- **How many episodes a feed may process.** That is [118-per-feed-processing-budget.md](118-per-feed-processing-budget.md). This spec bounds each episode; #118 bounds the count. Together they bound the product.
-- **Dollar budgets and the spend breaker.** That is [120-spend-guardrails.md](120-spend-guardrails.md). This spec supplies it a better duration (see Interactions).
+- **How many episodes a feed may process.** That is [122-per-feed-processing-budget.md](122-per-feed-processing-budget.md). This spec bounds each episode; #122 bounds the count. Together they bound the product.
+- **Dollar budgets and the spend breaker.** That is [124-spend-guardrails.md](124-spend-guardrails.md). This spec supplies it a better duration (see Interactions).
 - **Dalston's own limits.** Dalston's server-side fetch and job limits live outside this repository. Setting one there is a good second layer and is left to its operator.
 - **Trimming.** A long episode is not cut to the first N hours. Half a transcript makes a misleading summary.
 - **Single-user mode.** The cap is a no-op there, like the quotas in spec #104. The local operator runs everything.
@@ -93,7 +93,7 @@ New runtime setting in [settings_registry.py](../thestill/services/abuse/setting
 | Key | Type | Env default | Meaning |
 |---|---|---|---|
 | `max_episode_minutes` | int ≥ 0 | `MAX_EPISODE_MINUTES=360` | Cap for untrusted feeds and all imports. `0` turns the cap off |
-| `max_episode_minutes_trusted` | int ≥ 0 | `MAX_EPISODE_MINUTES_TRUSTED=720` | Cap for feeds whose `FeedTrust.tier()` is `admin` or `chart` (spec #122). `0` = no cap for them |
+| `max_episode_minutes_trusted` | int ≥ 0 | `MAX_EPISODE_MINUTES_TRUSTED=720` | Cap for feeds whose `FeedTrust.tier()` is `admin` or `chart` (spec #126). `0` = no cap for them |
 | `duration_cap_exempt_podcasts` | list of podcast ids | empty | Shows that are never capped (a known 8-hour show) |
 
 Plus env `DURATION_CAP_ENFORCE` (default `false` in Phase 1, then `true`), mirroring `QUOTA_ENFORCE`. With it off, every layer computes its verdict and logs `episode_too_long_would_refuse`, and nothing is refused.
@@ -109,7 +109,7 @@ class DurationCap:
     def check(self, seconds: int | None, *, limit: int | None, source: DurationSource) -> Verdict: ...
 ```
 
-**Which limit applies.** Imports always use `max_episode_minutes`: the importer chose the URL, so the parent show's trust says nothing about it. Feed episodes use the trusted limit when `FeedTrust.tier(podcast_id)` is `admin` or `chart`, and the base limit for `followed` and `none`. A `followed` feed can be farmed by the accounts spec #121 is about, so it gets no extra room. Until spec #122 ships, every feed uses the base limit.
+**Which limit applies.** Imports always use `max_episode_minutes`: the importer chose the URL, so the parent show's trust says nothing about it. Feed episodes use the trusted limit when `FeedTrust.tier(podcast_id)` is `admin` or `chart`, and the base limit for `followed` and `none`. A `followed` feed can be farmed by the accounts spec #125 is about, so it gets no extra room. Until spec #126 ships, every feed uses the base limit.
 
 **Who is exempt.**
 
@@ -121,14 +121,14 @@ class DurationCap:
 
 ### 2. Durations: where they come from
 
-Spec #120 needs to know which duration it is reading. Add two columns to `episodes` (one Alembic revision, the next free number after 0028, plus `postgres_schema.SCHEMA_SQL` and the SQLite `_run_migrations` step, per spec #104's three-part pattern):
+Spec #124 needs to know which duration it is reading. Add two columns to `episodes` (one Alembic revision, the next free number after 0028, plus `postgres_schema.SCHEMA_SQL` and the SQLite `_run_migrations` step, per spec #104's three-part pattern):
 
 | Column | Type | Notes |
 |---|---|---|
 | `probed_duration_seconds` | int, null | Set by the remote probe (§3.2) or the import resolver |
 | `duration_source` | text, null | `feed`, `resolver`, `probe`, `measured` or `transcript`: where `duration` last came from |
 
-`duration` keeps its meaning (the best known length, shown in the UI). Download and downsample already overwrite it with the ffprobe reading through `mark_episode_downloaded` / `mark_episode_downsampled`; they now also set `duration_source = 'measured'`. No second probe is added after download. Spec #120's precedence (probed > measured > feed > default) reads these columns.
+`duration` keeps its meaning (the best known length, shown in the UI). Download and downsample already overwrite it with the ffprobe reading through `mark_episode_downloaded` / `mark_episode_downsampled`; they now also set `duration_source = 'measured'`. No second probe is added after download. Spec #124's precedence (probed > measured > feed > default) reads these columns.
 
 ### 3. Enforcement layers
 
@@ -211,13 +211,13 @@ Why not a separate "held" state: `EpisodeState` is derived from the episode's co
 
 Every verdict logs `episode_too_long` (or `episode_too_long_would_refuse`) with `episode_id`, `podcast_id`, `user_id` for imports, `seconds`, `limit_seconds`, `source` and `layer`. No URLs of private files beyond the host.
 
-The spec #104 daily digest gains one line: episodes refused as too long in 24 hours, by layer, with the top feeds and users. Spec #123's triage sweep can read the same events. No new instant alert: repeated import refusals already feed `quota_pressure` (§3.1), and a feed that keeps publishing over-long episodes is #118's and #123's signal.
+The spec #104 daily digest gains one line: episodes refused as too long in 24 hours, by layer, with the top feeds and users. Spec #127's triage sweep can read the same events. No new instant alert: repeated import refusals already feed `quota_pressure` (§3.1), and a feed that keeps publishing over-long episodes is #122's and #127's signal.
 
 ### 7. Interactions
 
-- **#118 per-feed budget.** A refused episode wasn't processed, so it does not use the feed's minute budget. #118 counts minutes from the same `duration` / `duration_source` columns.
-- **#120 spend guardrails.** The breaker currently counts a missing duration as 0 ([alerts.py:70](../thestill/services/abuse/alerts.py#L70)), so a bare-audio import is invisible to it. The probe and resolver values in §2 give it a real number, and #120's precedence uses them.
-- **#122 feed trust.** Only `FeedTrust.tier()` is read. This spec stores nothing about trust.
+- **#122 per-feed budget.** A refused episode wasn't processed, so it does not use the feed's minute budget. #122 counts minutes from the same `duration` / `duration_source` columns.
+- **#124 spend guardrails.** The breaker currently counts a missing duration as 0 ([alerts.py:70](../thestill/services/abuse/alerts.py#L70)), so a bare-audio import is invisible to it. The probe and resolver values in §2 give it a real number, and #124's precedence uses them.
+- **#126 feed trust.** Only `FeedTrust.tier()` is read. This spec stores nothing about trust.
 - **#106 reprocess** is exempt. Its dialog already shows the duration before a re-transcribe.
 - **Operator CLI** (`thestill download`, `transcribe`, …) is exempt and logs `duration_cap_bypassed` with `initiated_by` when an exempt run processes an episode over the limit, so it is visible.
 
@@ -256,5 +256,5 @@ The spec #104 daily digest gains one line: episodes refused as too long in 24 ho
 
 1. **Default.** 6 hours (12 for charted shows) is a guess until Phase 0 runs. 4 hours would cut abuse further and catch more real shows. The exempt list makes a tighter default cheap to live with; Phase 0 decides.
 2. **Unverified URL-path episodes.** If Phase 1 shows a large share of `duration_unverified` (mostly M4A with `moov` at the end), the choice is to route those through the local download path (bandwidth and disk on the 4 GiB host) or accept GPU exposure up to the §3.5 backstop. A Dalston-side length limit would settle it more cheaply.
-3. **Per-user cumulative minutes.** This caps one episode. A daily audio-minutes quota per user (`import_minutes_per_day`) would close the remaining gap between 5 × 6 hours and what a normal user imports. It fits spec #104's quota table and may belong in #118 or #120.
+3. **Per-user cumulative minutes.** This caps one episode. A daily audio-minutes quota per user (`import_minutes_per_day`) would close the remaining gap between 5 × 6 hours and what a normal user imports. It fits spec #104's quota table and may belong in #122 or #124.
 4. **Probe at import for bare audio.** Moving the §3.3 probe into the import request would tell the user at once, at the cost of a network call in the request path that `BareAudioResolver` deliberately avoids. Revisit if users import long files often.
