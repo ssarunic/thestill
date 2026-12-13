@@ -775,3 +775,16 @@ class TestResolveShow:
     def test_exclusive_show_raises(self):
         with pytest.raises(SpotifyResolutionError, match="Spotify exclusive"):
             _Net(show_results=[]).resolver().resolve_show(_SHOW_URL)
+
+
+class TestResolutionErrors:
+    """The HTTP status rides on the base error, so every subclass carries it."""
+
+    def test_base_error_carries_the_status_code(self):
+        assert SpotifyResolutionError("no", status_code=429).status_code == 429
+        assert SpotifyResolutionError("no").status_code is None
+
+    def test_show_link_error_is_a_resolution_error_with_the_same_shape(self):
+        err = spotify_resolver.SpotifyShowLinkError("a show")
+        assert isinstance(err, SpotifyResolutionError)
+        assert err.status_code is None

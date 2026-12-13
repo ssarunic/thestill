@@ -78,13 +78,13 @@ class SpotifyResolutionError(Exception):
     never embeds exception text (spec #112); log the detail instead.
     """
 
-
-class SpotifyShowLinkError(SpotifyResolutionError):
-    """The link (perhaps behind a ``spotify.link`` short link) names a show, not an episode."""
-
     def __init__(self, message: str, *, status_code: Optional[int] = None) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+class SpotifyShowLinkError(SpotifyResolutionError):
+    """The link (perhaps behind a ``spotify.link`` short link) names a show, not an episode."""
 
 
 # ---------------------------------------------------------------------------
