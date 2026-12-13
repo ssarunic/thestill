@@ -27,14 +27,14 @@ from __future__ import annotations
 
 from structlog import get_logger
 
-from .podcast_repository import EpisodeRepository, PodcastRepository
+from .podcast_repository import PodcastEpisodeRepository
 from .postgres_podcast_repository_episodes import EpisodesMixin
 from .postgres_podcast_repository_podcasts import PodcastsMixin
 
 logger = get_logger(__name__)
 
 
-class PostgresPodcastRepository(PodcastsMixin, EpisodesMixin, PodcastRepository, EpisodeRepository):
+class PostgresPodcastRepository(PodcastsMixin, EpisodesMixin, PodcastEpisodeRepository):
     """PostgreSQL-backed podcast + episode repository. Connection-per-op."""
 
     def __init__(self, dsn: str):

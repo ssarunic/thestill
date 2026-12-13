@@ -32,7 +32,7 @@ from psycopg.types.json import Jsonb
 from structlog import get_logger
 
 from ..models.oauth import OAuthClientRecord, OAuthCode, OAuthGrant, OAuthPending, OAuthTokenRecord, RevokeReason
-from ..utils.postgres_ext import as_str, connect
+from ..utils.postgres_ext import PgConnection, as_str, connect
 from .oauth_repository import CODE_COLS, GRANT_COLS, PENDING_COLS, TOKEN_COLS, OAuthRepository, split_scopes
 
 logger = get_logger(__name__)
@@ -99,7 +99,7 @@ def _pending(row) -> OAuthPending:
     )
 
 
-def _insert_tokens(conn: psycopg.Connection, tokens: Sequence[OAuthTokenRecord]) -> None:
+def _insert_tokens(conn: PgConnection, tokens: Sequence[OAuthTokenRecord]) -> None:
     with conn.cursor() as cur:
         cur.executemany(
             """

@@ -155,7 +155,7 @@ export default function EpisodeReader({
         params.delete('t')
       }
       const search = params.toString()
-      navigate(
+      void navigate(
         { pathname: location.pathname, search: search ? `?${search}` : '' },
         { replace: !opts?.push, state: location.state },
       )
@@ -251,7 +251,7 @@ export default function EpisodeReader({
       if (language === canonicalSummaryLanguage) params.delete('lang')
       else params.set('lang', language)
       const search = params.toString()
-      navigate(
+      void navigate(
         { pathname: location.pathname, search: search ? `?${search}` : '' },
         { replace: false, state: location.state },
       )
@@ -679,7 +679,7 @@ export default function EpisodeReader({
               failureType={(episode.failure_type as FailureType) ?? null}
               failedAt={episode.failed_at ?? null}
               onRetrySuccess={() => {
-                queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug] })
+                void queryClient.invalidateQueries({ queryKey: ['episodes', podcastSlug, episodeSlug] })
               }}
             />
           )}

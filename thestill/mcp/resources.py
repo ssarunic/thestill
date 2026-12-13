@@ -237,7 +237,7 @@ def setup_resources(server: Server, storage_path: str, config: Optional[Config] 
                 logger.warning(f"Episode not found for transcript: {podcast_id}/{episode_id}")
                 raise McpUserError(f"Episode not found: {podcast_id}/{episode_id}")
 
-            return transcript
+            return transcript.content
 
         # Handle audio resource
         elif resource_type == "audio":

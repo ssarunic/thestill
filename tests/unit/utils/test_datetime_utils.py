@@ -67,3 +67,12 @@ class TestParseStructTimeUtc:
         # tz-aware value, never a naive one or an exception.
         result = parse_struct_time_utc("not-a-date-tuple")
         assert result.tzinfo == timezone.utc
+
+
+def test_parse_struct_time_pads_a_date_only_tuple_to_midnight():
+    """Three to five fields parse as before the function was typed; fewer do not."""
+    from thestill.utils.datetime_utils import parse_struct_time_utc_or_none
+
+    assert parse_struct_time_utc_or_none((2026, 5, 21)) == datetime(2026, 5, 21, tzinfo=timezone.utc)
+    assert parse_struct_time_utc_or_none((2026, 5, 21, 7, 8)) == datetime(2026, 5, 21, 7, 8, tzinfo=timezone.utc)
+    assert parse_struct_time_utc_or_none((2026, 5)) is None

@@ -41,10 +41,10 @@ export default function EpisodeReaderOverlay() {
     const currentIdx = (window.history.state as { idx?: number } | null)?.idx
     if (openIdx != null && typeof currentIdx === 'number') {
       const delta = openIdx - 1 - currentIdx
-      navigate(delta < 0 ? delta : -1)
+      void navigate(delta < 0 ? delta : -1)
       return
     }
-    navigate(-1)
+    void navigate(-1)
   }, [navigate])
 
   // Esc closes — unless a surface layered above the overlay (e.g. the ⌘K

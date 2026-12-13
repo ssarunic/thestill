@@ -1757,7 +1757,7 @@ def status(ctx):
                 min_speakers=config.min_speakers,
                 max_speakers=config.max_speakers,
                 path_manager=config.path_manager,
-                _quiet=True,
+                pending_ops_repository=ctx.obj.pending_ops_repository,
             )
             pending_ops = transcriber.list_pending_operations()
             if pending_ops:

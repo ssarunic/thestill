@@ -121,14 +121,14 @@ function CommandBarContent({ onClose }: Pick<CommandBarProps, 'onClose'>) {
         if (event.metaKey || event.ctrlKey) {
           // Cmd+Enter — jump to /search regardless of selection.
           onClose()
-          if (parsed.text) navigate(`/search?q=${encodeURIComponent(parsed.text)}`)
+          if (parsed.text) void navigate(`/search?q=${encodeURIComponent(parsed.text)}`)
           return
         }
         const entry = flat[selected]
         if (entry) activate(entry)
         else if (parsed.text) {
           onClose()
-          navigate(`/search?q=${encodeURIComponent(parsed.text)}`)
+          void navigate(`/search?q=${encodeURIComponent(parsed.text)}`)
         }
       }
     },
@@ -211,7 +211,7 @@ function CommandBarContent({ onClose }: Pick<CommandBarProps, 'onClose'>) {
               type="button"
               onClick={() => {
                 onClose()
-                navigate(data.see_all_url)
+                void navigate(data.see_all_url)
               }}
               className="font-medium text-primary-700 hover:underline"
             >
@@ -489,7 +489,7 @@ function handleActivate(
   player: PlayerContextValue,
 ) {
   if (item.kind === 'episode') {
-    navigate(`/podcasts/${item.podcast_slug}/episodes/${item.episode_slug}`)
+    void navigate(`/podcasts/${item.podcast_slug}/episodes/${item.episode_slug}`)
     return
   }
   if (item.kind === 'quote') {
@@ -521,7 +521,7 @@ function handleActivate(
       )
       return
     }
-    navigate(episodeTimestampPath(item.podcast_slug, item.episode_slug, seconds))
+    void navigate(episodeTimestampPath(item.podcast_slug, item.episode_slug, seconds))
     return
   }
   // Entity hits — Phase 5.1 entity page is now live. The entity id is
@@ -529,5 +529,5 @@ function handleActivate(
   // (entityHref builds the canonical /entities/<type>/<slug> shape).
   const colon = item.id.indexOf(':')
   const slug = colon === -1 ? item.id : item.id.slice(colon + 1)
-  navigate(`/entities/${item.entity_type}/${slug}`)
+  void navigate(`/entities/${item.entity_type}/${slug}`)
 }

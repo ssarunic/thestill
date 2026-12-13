@@ -58,7 +58,16 @@ jobs:
       # what silently stopped feed discovery; keep it a build error, not a
       # lint-locally-if-you-remember nicety.
       - name: Lint (ruff — print + tz-naive datetime ban)
-        run: uv run ruff check thestill/
+        # ANN401 (Any in signatures) has a baseline, so the ratchet below
+        # gates it; every other selected rule must stay at zero.
+        run: uv run ruff check thestill/ --ignore ANN401
+
+      # Strict mypy + ruff ANN401 over the whole package, compared with
+      # typing-baseline.json: a new type error fails, and so does a fixed
+      # one until `make typecheck-baseline` records it, so the count only
+      # goes down. See docs/code-guidelines.md "Type safety".
+      - name: Type check (strict mypy ratchet)
+        run: uv run python scripts/type_ratchet.py
 
       - name: pytest
         # Skip tests/perf/: a separate ``latency`` job runs them so noise on

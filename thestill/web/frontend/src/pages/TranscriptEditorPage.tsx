@@ -262,7 +262,7 @@ export default function TranscriptEditorPage() {
           : 'No edits to apply.',
       'success',
     )
-    navigate(backTo)
+    void navigate(backTo)
   }, [editor, showToast, navigate, backTo])
   const handleSpeakerDialogConfirm = useCallback(
     async ({ name, entityId }: { name: string; entityId: string | null }) => {

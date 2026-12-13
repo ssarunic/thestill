@@ -36,7 +36,7 @@ from ...models.inbox import INBOX_STATES_ELIGIBLE_FOR_BRIEFING, InboxState
 from ...models.podcast import Episode, Podcast
 from ...repositories.briefing_repository import BriefingRepository
 from ...repositories.inbox_repository import InboxRepository
-from ...repositories.podcast_repository import PodcastRepository
+from ...repositories.podcast_repository import PodcastEpisodeRepository
 from ..abuse.access_guard import NULL_GUARD, AccessGuard
 from ..abuse.quota_service import QuotaService, reserve_quota
 from .models import NarrationContent
@@ -89,7 +89,7 @@ class NarrationRunner:
         generator: NarrationGenerator,
         briefing_repository: BriefingRepository,
         inbox_repository: InboxRepository,
-        podcast_repository: PodcastRepository,
+        podcast_repository: PodcastEpisodeRepository,
         access: AccessGuard = NULL_GUARD,
         quota: Optional[QuotaService] = None,
     ):

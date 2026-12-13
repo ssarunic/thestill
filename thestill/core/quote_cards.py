@@ -206,7 +206,9 @@ def _artwork_tile(artwork: Optional[bytes], show: str) -> Image.Image:
                 image = source.convert("RGB")
             side = min(image.size)
             left, top = (image.width - side) // 2, (image.height - side) // 2
-            tile = image.crop((left, top, left + side, top + side)).resize((_ARTWORK, _ARTWORK), Image.LANCZOS)
+            tile = image.crop((left, top, left + side, top + side)).resize(
+                (_ARTWORK, _ARTWORK), Image.Resampling.LANCZOS
+            )
         except Exception:  # an image we cannot read is the same as none
             tile = None
     if tile is None:

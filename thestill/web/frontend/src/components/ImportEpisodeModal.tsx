@@ -53,7 +53,7 @@ function ImportEpisodeModalContent({ onClose }: Pick<ImportEpisodeModalProps, 'o
         setState({ kind: 'success', result: response.import })
         // Refresh inbox so the new row shows up; podcasts list invalidates so
         // an auto-added channel appears once the user follows it.
-        queryClient.invalidateQueries({ queryKey: ['inbox'] })
+        void queryClient.invalidateQueries({ queryKey: ['inbox'] })
       } catch (err) {
         if (err instanceof ShowLinkError) {
           setState({ kind: 'show_link', url: err.url, platform: err.platform })
@@ -73,10 +73,10 @@ function ImportEpisodeModalContent({ onClose }: Pick<ImportEpisodeModalProps, 'o
       setState({ kind: 'following', url: showUrl, platform })
       try {
         await followPodcast(showUrl, 'import_dialog')
-        queryClient.invalidateQueries({ queryKey: ['podcasts'] })
-        queryClient.invalidateQueries({ queryKey: ['top-podcasts'] })
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-        queryClient.invalidateQueries({ queryKey: ['inbox'] })
+        void queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+        void queryClient.invalidateQueries({ queryKey: ['top-podcasts'] })
+        void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+        void queryClient.invalidateQueries({ queryKey: ['inbox'] })
         setState({ kind: 'followed' })
       } catch (err) {
         setState({
@@ -298,7 +298,7 @@ function ImportSuccess({ result, onClose }: ImportSuccessProps) {
           onClose()
           // Show where a saved row went; a restored row is back in the list
           // behind the dialog, at its original date.
-          if (state === 'saved') navigate(SAVED_VIEW_HREF)
+          if (state === 'saved') void navigate(SAVED_VIEW_HREF)
         }}
       />
     )
