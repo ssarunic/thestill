@@ -1049,36 +1049,6 @@ class OpenAIProvider(LLMProvider):
             enable_continuation=False,
         )
 
-    def chat_completion_with_continuation(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        max_attempts: int = 3,
-    ) -> str:
-        """
-        Generate a complete chat completion with automatic continuation on truncation.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate per attempt
-            response_format: Response format specification
-            max_attempts: Maximum continuation attempts (default: 3)
-
-        Returns:
-            The complete generated text response
-        """
-        return self._create_completion(
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format,
-            enable_continuation=True,
-            max_attempts=max_attempts,
-        )
-
     def _create_completion(
         self,
         messages: List[Dict[str, str]],
@@ -1161,7 +1131,7 @@ class OpenAIProvider(LLMProvider):
                         f"OpenAI response truncated due to max_tokens limit (limit: {max_tokens or 'default'})"
                     )
                     if not enable_continuation:
-                        logger.info("Consider using smaller chunks or chat_completion_with_continuation()")
+                        logger.info("Consider using smaller chunks")
                     break
             elif finish_reason == "stop":
                 # Normal completion
@@ -1289,73 +1259,6 @@ class OpenAIProvider(LLMProvider):
             raise ValueError("Model returned empty parsed response")
 
         return parsed
-
-    def chat_completion_streaming(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        on_chunk: Optional[callable] = None,
-    ) -> str:
-        """
-        Generate a chat completion with streaming support.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate
-            response_format: Response format specification
-            on_chunk: Optional callback function(chunk_text) called for each chunk
-
-        Returns:
-            The complete generated text response
-        """
-        params: Dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-            "stream": True,
-        }
-
-        is_reasoning_model = self._is_reasoning_model()
-
-        # Only add temperature if supported (reasoning models don't support it)
-        if temperature is not None and not is_reasoning_model:
-            params["temperature"] = temperature
-
-        # Add max_tokens if specified
-        if max_tokens is not None:
-            params["max_completion_tokens"] = max_tokens
-
-        # Only add response_format for non-reasoning models
-        if response_format is not None and not is_reasoning_model:
-            params["response_format"] = response_format
-
-        # Add reasoning_effort for GPT-5.x models
-        # OpenAI SDK uses flat 'reasoning_effort' parameter (not nested 'reasoning: { effort: ... }')
-        if self._is_gpt5x_model() and self.reasoning_effort:
-            if self.reasoning_effort in self.VALID_REASONING_EFFORTS:
-                # Check if xhigh is valid for this model (only GPT-5.2+)
-                effort = self.reasoning_effort
-                if effort == "xhigh" and not self.model.startswith("gpt-5.2"):
-                    logger.warning(
-                        f"reasoning_effort 'xhigh' is only supported for GPT-5.2 models. " f"Using 'high' instead."
-                    )
-                    effort = "high"
-                params["reasoning_effort"] = effort
-
-        full_response = ""
-        stream = self.client.chat.completions.create(**params)
-
-        for chunk in stream:
-            if chunk.choices and len(chunk.choices) > 0:
-                delta = chunk.choices[0].delta
-                if delta and delta.content:
-                    full_response += delta.content
-                    if on_chunk:
-                        on_chunk(delta.content)
-
-        return full_response
 
 
 class OllamaProvider(LLMProvider):
@@ -1516,63 +1419,6 @@ class OllamaProvider(LLMProvider):
         data = json.loads(response)
         return response_model(**data)
 
-    def chat_completion_streaming(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        on_chunk: Optional[callable] = None,
-    ) -> str:
-        """
-        Generate a chat completion with streaming support.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate
-            response_format: Response format specification
-            on_chunk: Optional callback function(chunk_text) called for each chunk
-
-        Returns:
-            The complete generated text response
-        """
-        # Convert chat messages to a single prompt for generate API
-        prompt = self._messages_to_prompt(messages)
-
-        # Build options dict
-        options = {}
-        if temperature is not None:
-            options["temperature"] = temperature
-        if max_tokens is not None:
-            options["num_predict"] = max_tokens
-
-        # Increase context window to prevent truncation
-        if "num_ctx" not in options:
-            options["num_ctx"] = 32768
-
-        try:
-            full_response = ""
-            # Use streaming generate API
-            stream = self.client.generate(
-                model=self.model,
-                prompt=prompt,
-                stream=True,
-                format="json" if response_format and response_format.get("type") == "json_object" else None,
-                options=options if options else None,
-            )
-
-            for chunk in stream:
-                chunk_text = chunk.get("response", "")
-                if chunk_text:
-                    full_response += chunk_text
-                    if on_chunk:
-                        on_chunk(chunk_text)
-
-            return full_response
-        except Exception as e:
-            raise RuntimeError(f"Ollama streaming API request failed: {e}")
-
 
 class AnthropicProvider(LLMProvider):
     """Anthropic Claude API provider"""
@@ -1619,36 +1465,6 @@ class AnthropicProvider(LLMProvider):
             max_tokens=max_tokens,
             response_format=response_format,
             enable_continuation=False,
-        )
-
-    def chat_completion_with_continuation(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        max_attempts: int = 3,
-    ) -> str:
-        """
-        Generate a complete chat completion with automatic continuation on truncation.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate per attempt
-            response_format: Response format specification
-            max_attempts: Maximum continuation attempts (default: 3)
-
-        Returns:
-            The complete generated text response
-        """
-        return self._create_completion(
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format,
-            enable_continuation=True,
-            max_attempts=max_attempts,
         )
 
     def _create_completion(
@@ -1863,7 +1679,7 @@ class AnthropicProvider(LLMProvider):
                         f"Anthropic response truncated due to max_tokens limit (limit: {max_tokens or 4096})"
                     )
                     if not enable_continuation:
-                        logger.info("Consider using smaller chunks or chat_completion_with_continuation()")
+                        logger.info("Consider using smaller chunks")
                     break
             elif stop_reason == "end_turn":
                 # Normal completion
@@ -2087,178 +1903,6 @@ class AnthropicProvider(LLMProvider):
             data = json.loads(response)
             return response_model(**data)
 
-    def chat_completion_streaming(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        on_chunk: Optional[callable] = None,
-    ) -> str:
-        """
-        Generate a chat completion with streaming support.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate
-            response_format: Response format specification
-            on_chunk: Optional callback function(chunk_text) called for each chunk
-
-        Returns:
-            The complete generated text response
-        """
-        # Separate system messages from conversation messages
-        system_message = None
-        conversation_messages = []
-
-        for msg in messages:
-            role = msg.get("role", "")
-            content = msg.get("content", "")
-
-            if role == "system":
-                system_message = content
-            elif role in ["user", "assistant"]:
-                conversation_messages.append({"role": role, "content": content})
-
-        # Validate and cap max_tokens to model limit
-        effective_max_tokens = self._validate_max_tokens(max_tokens or 4096)
-
-        # Build request parameters (stream() is a method, not a parameter)
-        params: Dict[str, Any] = {
-            "model": self.model,
-            "messages": conversation_messages,
-            "max_tokens": effective_max_tokens,
-        }
-
-        # Add system message if present
-        if system_message:
-            params["system"] = system_message
-
-        # Add temperature only if specified AND the model accepts it
-        # (reasoning models reject it with a 400 — see supports_temperature).
-        if temperature is not None and self.supports_temperature():
-            params["temperature"] = temperature
-
-        # Handle JSON response format
-        if response_format and response_format.get("type") == "json_object":
-            json_instruction = "\n\nIMPORTANT: You must respond with valid JSON only. Do not include any text before or after the JSON object."
-            if system_message:
-                params["system"] = system_message + json_instruction
-            else:
-                params["system"] = json_instruction.strip()
-
-        # Make streaming API request with rate limit retry logic
-        max_retries = 3
-        for retry_attempt in range(max_retries):
-            try:
-                full_response = ""
-                logger.debug("Opening stream", attempt=retry_attempt + 1, max_retries=max_retries)
-                # Use the stream() context manager method (not a parameter!)
-                with self.client.messages.stream(**params) as stream:
-                    logger.debug("Stream opened, waiting for data...")
-                    chunk_count = 0
-                    for text in stream.text_stream:
-                        chunk_count += 1
-                        if chunk_count == 1:
-                            logger.debug("Receiving data...")
-                        full_response += text
-                        if on_chunk:
-                            on_chunk(text)
-
-                return full_response
-
-            except RateLimitError as e:
-                if retry_attempt < max_retries - 1:
-                    # Parse retry-after header (in seconds)
-                    retry_after = 60  # Default to 60 seconds if header missing
-                    if hasattr(e, "response") and e.response and hasattr(e.response, "headers"):
-                        try:
-                            retry_after = int(e.response.headers.get("retry-after", 60))
-                        except (ValueError, TypeError):
-                            pass
-
-                    # Add extra buffer time to ensure rate limit window has reset
-                    # Anthropic rate limits use token buckets that may need longer than retry-after
-                    buffer_time = 10  # Extra 10 seconds buffer
-                    total_wait = retry_after + buffer_time
-
-                    logger.warning(
-                        "Rate limit exceeded, waiting before retry",
-                        total_wait_seconds=total_wait,
-                        retry_after_seconds=retry_after,
-                        buffer_seconds=buffer_time,
-                        attempt=retry_attempt + 2,
-                        max_retries=max_retries,
-                    )
-
-                    # Show progress during long waits (>10 seconds)
-                    if total_wait > 10:
-                        elapsed = 0
-                        while elapsed < total_wait:
-                            time.sleep(10)
-                            elapsed += 10
-                            remaining = max(0, total_wait - elapsed)
-                            if remaining > 0:
-                                logger.debug("Waiting", remaining_seconds=remaining)
-                    else:
-                        time.sleep(total_wait)
-
-                    logger.info("Retrying now...")
-                    continue  # Explicitly continue to next retry attempt
-                else:
-                    logger.error("Rate limit retry failed", max_retries=max_retries)
-                    raise
-
-            except BadRequestError as e:
-                # Permanent error - invalid request parameters
-                # Do NOT retry - fail fast with clear error message
-                logger.error("BadRequest error in streaming (not retrying)", error=str(e))
-                raise ValueError(
-                    f"Invalid Anthropic API request: {e}. "
-                    f"This may be due to invalid parameters for model {self.model}."
-                ) from e
-
-            except APIStatusError as e:
-                # Server errors (500, 529 overloaded) are transient - retry
-                if e.status_code in (500, 529):
-                    logger.warning("Server error in streaming, will retry", status_code=e.status_code, error=str(e))
-                    if retry_attempt < max_retries - 1:
-                        retry_after = 30
-                        logger.info(
-                            "Waiting before retry",
-                            wait_seconds=retry_after,
-                            attempt=retry_attempt + 2,
-                            max_retries=max_retries,
-                        )
-                        time.sleep(retry_after)
-                        continue
-                    logger.error("Server error retry failed", max_retries=max_retries)
-                    raise
-                # Other API status errors (4xx) - fail fast
-                logger.error("API error in streaming", status_code=e.status_code, error=str(e))
-                raise
-
-            except Exception as e:
-                # Connection errors, timeouts - these are transient, retry
-                error_type = type(e).__name__
-                logger.warning("Connection error in streaming", error_type=error_type, error=str(e))
-                if retry_attempt < max_retries - 1:
-                    retry_after = 30  # Wait 30 seconds for connection errors
-                    logger.info(
-                        "Waiting before retry",
-                        wait_seconds=retry_after,
-                        attempt=retry_attempt + 2,
-                        max_retries=max_retries,
-                    )
-                    time.sleep(retry_after)
-                    continue
-                logger.error("Connection error retry failed", max_retries=max_retries)
-                raise
-
-        # Should never reach here, but return empty string as fallback
-        return ""
-
 
 class GeminiProvider(LLMProvider):
     """Google Gemini API provider using the new google.genai SDK"""
@@ -2429,36 +2073,6 @@ class GeminiProvider(LLMProvider):
             max_attempts=1,
         )
 
-    def chat_completion_with_continuation(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        max_attempts: int = 3,
-    ) -> str:
-        """
-        Generate a complete chat completion with automatic continuation on truncation.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate per attempt
-            response_format: Response format specification
-            max_attempts: Maximum continuation attempts (default: 3)
-
-        Returns:
-            The complete generated text response
-        """
-        return self._create_completion(
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format,
-            enable_continuation=True,
-            max_attempts=max_attempts,
-        )
-
     def _create_completion(
         self,
         messages: List[Dict[str, str]],
@@ -2538,7 +2152,7 @@ class GeminiProvider(LLMProvider):
                         char_count=char_count,
                     )
                     if not enable_continuation:
-                        logger.info("Consider using smaller chunks or chat_completion_with_continuation()")
+                        logger.info("Consider using smaller chunks")
                     break
             elif "SAFETY" in finish_reason_str:
                 raise RuntimeError(
@@ -2738,131 +2352,6 @@ class GeminiProvider(LLMProvider):
             raise
         return response_model(**data)
 
-    def chat_completion_streaming(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        on_chunk: Optional[callable] = None,
-        max_continuation_attempts: int = 3,
-    ) -> str:
-        """
-        Generate a chat completion with streaming support and automatic continuation.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate per attempt
-            response_format: Response format specification
-            on_chunk: Optional callback function(chunk_text) called for each chunk
-            max_continuation_attempts: Maximum continuation attempts if truncated (default: 3)
-
-        Returns:
-            The complete generated text response
-
-        Raises:
-            RuntimeError: If response is blocked due to safety filters, recitation, or other errors
-        """
-        full_response = ""
-        current_messages = messages.copy()
-
-        for attempt in range(max_continuation_attempts):
-            contents = self._convert_messages(current_messages)
-
-            config = self._build_config(
-                temperature=temperature,
-                max_tokens=max_tokens,
-                response_format=response_format,
-            )
-
-            attempt_response = ""
-            last_chunk = None
-
-            for chunk in self.client.models.generate_content_stream(
-                model=self.model,
-                contents=contents,
-                config=config,
-            ):
-                last_chunk = chunk
-                if chunk.text:
-                    attempt_response += chunk.text
-                    if on_chunk:
-                        on_chunk(chunk.text)
-
-            # Accumulate response
-            full_response += attempt_response
-
-            # Usage totals for the whole stream arrive on the final chunk
-            if last_chunk is not None:
-                self._log_usage_metadata(last_chunk, call="stream")
-
-            # Check finish reason from the final chunk
-            finish_reason_str = ""
-            if last_chunk and last_chunk.candidates:
-                candidate = last_chunk.candidates[0]
-                finish_reason = candidate.finish_reason
-                finish_reason_str = str(finish_reason).upper() if finish_reason else ""
-
-                if "SAFETY" in finish_reason_str:
-                    safety_info = ""
-                    if hasattr(candidate, "safety_ratings") and candidate.safety_ratings:
-                        safety_info = f" Safety ratings: {candidate.safety_ratings}"
-                    raise RuntimeError(f"Gemini blocked response due to safety filters.{safety_info}")
-                elif "RECITATION" in finish_reason_str:
-                    if not full_response:
-                        raise RuntimeError(
-                            "Gemini blocked response due to potential recitation (copyrighted content). "
-                            "Try adjusting the prompt or use a different model."
-                        )
-                    logger.warning("Gemini flagged potential recitation but returned content")
-                    break  # Got content, stop here
-                elif "MAX_TOKENS" in finish_reason_str:
-                    # Response truncated - continue if we have more attempts
-                    if attempt < max_continuation_attempts - 1:
-                        char_count = len(full_response)
-                        estimated_tokens = char_count // 4
-                        logger.info(
-                            f"Streaming response truncated at ~{estimated_tokens} tokens ({char_count} chars), "
-                            f"continuing (attempt {attempt + 2}/{max_continuation_attempts})..."
-                        )
-                        # Build continuation messages
-                        current_messages = messages + [
-                            {"role": "assistant", "content": full_response},
-                            {"role": "user", "content": "Please continue from where you left off."},
-                        ]
-                        continue  # Continue to next attempt
-                    else:
-                        char_count = len(full_response)
-                        estimated_tokens = char_count // 4
-                        logger.warning(
-                            f"Gemini streaming response truncated after {max_continuation_attempts} attempts. "
-                            f"Total generated: ~{estimated_tokens} tokens ({char_count} characters)."
-                        )
-                        break  # Max attempts reached
-                elif "STOP" in finish_reason_str:
-                    break  # Normal completion
-                elif finish_reason_str:
-                    if not full_response:
-                        raise RuntimeError(f"Gemini finished with unexpected reason: {finish_reason}")
-                    logger.warning(
-                        "Gemini finished with unexpected reason but returned content", finish_reason=finish_reason
-                    )
-                    break
-
-            # If we didn't hit MAX_TOKENS, we're done
-            if "MAX_TOKENS" not in finish_reason_str:
-                break
-
-        # Final validation - if we got no content and no specific error was raised
-        if not full_response.strip():
-            raise RuntimeError(
-                "Gemini streaming returned empty response with no error status. "
-                "This may indicate an API issue. Check input content and try again."
-            )
-
-        return full_response
-
 
 class MistralProvider(LLMProvider):
     """Mistral AI API provider"""
@@ -2892,36 +2381,6 @@ class MistralProvider(LLMProvider):
             max_tokens=max_tokens,
             response_format=response_format,
             enable_continuation=False,
-        )
-
-    def chat_completion_with_continuation(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        max_attempts: int = 3,
-    ) -> str:
-        """
-        Generate a complete chat completion with automatic continuation on truncation.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate per attempt
-            response_format: Response format specification
-            max_attempts: Maximum continuation attempts (default: 3)
-
-        Returns:
-            The complete generated text response
-        """
-        return self._create_completion(
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format,
-            enable_continuation=True,
-            max_attempts=max_attempts,
         )
 
     def _create_completion(
@@ -3024,7 +2483,7 @@ class MistralProvider(LLMProvider):
                         limit=max_tokens or "default",
                     )
                     if not enable_continuation:
-                        logger.info("Consider using smaller chunks or chat_completion_with_continuation()")
+                        logger.info("Consider using smaller chunks")
                     break
             elif finish_reason == "stop":
                 # Normal completion
@@ -3034,93 +2493,6 @@ class MistralProvider(LLMProvider):
                 break
 
         return full_response
-
-    def chat_completion_streaming(
-        self,
-        messages: List[Dict[str, str]],
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        response_format: Optional[Dict[str, str]] = None,
-        on_chunk: Optional[callable] = None,
-    ) -> str:
-        """
-        Generate a chat completion with streaming support.
-
-        Args:
-            messages: List of message dicts with 'role' and 'content'
-            temperature: Sampling temperature (0-1)
-            max_tokens: Maximum tokens to generate
-            response_format: Response format specification
-            on_chunk: Optional callback function(chunk_text) called for each chunk
-
-        Returns:
-            The complete generated text response
-        """
-        params: Dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-        }
-
-        if temperature is not None:
-            params["temperature"] = temperature
-        if max_tokens is not None:
-            params["max_tokens"] = max_tokens
-        if response_format and response_format.get("type") == "json_object":
-            params["response_format"] = {"type": "json_object"}
-
-        # Make streaming API request with retry logic
-        max_retries = 3
-        for retry_attempt in range(max_retries):
-            try:
-                full_response = ""
-                response = self.client.chat.stream(**params)
-
-                for event in response:
-                    if event.data.choices and len(event.data.choices) > 0:
-                        delta = event.data.choices[0].delta
-                        if delta and delta.content:
-                            full_response += delta.content
-                            if on_chunk:
-                                on_chunk(delta.content)
-
-                return full_response
-
-            except Exception as e:
-                error_str = str(e).lower()
-                # Check for rate limit (429)
-                if "rate" in error_str or "429" in error_str:
-                    if retry_attempt < max_retries - 1:
-                        retry_after = 60
-                        logger.warning(
-                            "Mistral rate limit exceeded in streaming, waiting before retry",
-                            wait_seconds=retry_after,
-                            attempt=retry_attempt + 2,
-                            max_retries=max_retries,
-                        )
-                        time.sleep(retry_after)
-                        continue
-                    logger.error("Rate limit retry failed", max_retries=max_retries)
-                    raise
-                # Server errors (5xx) - retry
-                elif "500" in error_str or "502" in error_str or "503" in error_str:
-                    if retry_attempt < max_retries - 1:
-                        retry_after = 30
-                        logger.warning(
-                            "Mistral server error in streaming, waiting before retry",
-                            wait_seconds=retry_after,
-                            attempt=retry_attempt + 2,
-                            max_retries=max_retries,
-                        )
-                        time.sleep(retry_after)
-                        continue
-                    logger.error("Server error retry failed", max_retries=max_retries)
-                    raise
-                # Other errors - fail fast
-                else:
-                    logger.error("Mistral streaming API error", error=str(e))
-                    raise
-
-        return ""
 
     def supports_temperature(self) -> bool:
         """Mistral always supports temperature"""

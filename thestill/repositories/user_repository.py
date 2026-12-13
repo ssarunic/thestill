@@ -124,19 +124,6 @@ class UserRepository(ABC):
         pass
 
     @abstractmethod
-    def update_last_login(self, user_id: str) -> bool:
-        """
-        Update the last_login_at timestamp for a user.
-
-        Args:
-            user_id: Internal UUID of the user
-
-        Returns:
-            True if user was found and updated, False otherwise
-        """
-        pass
-
-    @abstractmethod
     def delete(self, user_id: str) -> bool:
         """
         Delete user by ID.

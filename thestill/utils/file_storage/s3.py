@@ -306,23 +306,6 @@ class S3FileStorage(FileStorage):
                     etag=obj.get("ETag"),
                 )
 
-    def get_public_url(self, path: str, expires_in: int = 3600) -> Optional[str]:
-        # Presigned URL — caller can hand this to the browser for direct
-        # download without proxying through the application.
-        key = self._key(path)
-        try:
-            return self._client.generate_presigned_url(
-                "get_object",
-                Params={"Bucket": self.bucket, "Key": key},
-                ExpiresIn=expires_in,
-            )
-        except self._wrapped_errors as exc:
-            raise StorageError(f"s3 generate_presigned_url failed for {key!r}: {exc}") from exc
-
-    # ``ensure_directory`` is not overridden — the base class default is
-    # already a no-op, which is exactly the right behaviour for S3 (no real
-    # directories, prefixes exist implicitly).
-
     def get_local_path(self, path: str) -> Path:
         # Download to a tempfile. **Caller is responsible for cleanup** —
         # prefer ``local_copy`` (auto-cleanup) where possible.

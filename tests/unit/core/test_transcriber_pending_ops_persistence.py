@@ -128,18 +128,6 @@ class TestGooglePersistence:
         assert op.payload["audio_gcs_uri"] == "gs://bucket/g-1.wav"
         assert op.payload["state"] == "pending"
 
-    def test_load_rehydrates_model(self, repo):
-        t = self._transcriber(repo)
-        original = self._make_op("g-2", episode_id="ep-rh")
-        t._save_operation(original)
-
-        loaded = t._load_operation("g-2")
-        assert loaded is not None
-        assert loaded.operation_id == "g-2"
-        assert loaded.episode_id == "ep-rh"
-        assert loaded.audio_gcs_uri == "gs://bucket/g-2.wav"
-        assert loaded.state == TranscriptionOperationState.PENDING
-
     def test_delete_removes_row_and_is_idempotent(self, repo):
         t = self._transcriber(repo)
         t._save_operation(self._make_op("g-3"))
@@ -176,6 +164,5 @@ class TestGooglePersistence:
                 language="en",
             )
         )
-        assert t._load_operation("x") is None
         t._delete_operation("x")
         assert t.list_pending_operations() == []

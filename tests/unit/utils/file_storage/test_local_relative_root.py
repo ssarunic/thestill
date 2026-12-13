@@ -1,6 +1,6 @@
 """LocalFileStorage with a relative root, as ``STORAGE_PATH=./data`` gives it.
 
-``get_metadata`` (and so ``get_modified_time`` / ``get_size``) computed the
+``get_metadata`` (and so ``get_modified_time``) computed the
 key of an unresolved path against the resolved root and raised
 ``ValueError: ... is not in the subpath of ...``. That broke every caller on
 a default local install: the reprocess freshness check (spec #106) and the
@@ -28,7 +28,6 @@ def test_metadata_with_a_relative_root(storage):
 
     assert meta.path == "raw_transcripts/show/ep.json"
     assert meta.size == 2
-    assert storage.get_size("raw_transcripts/show/ep.json") == 2
     assert storage.get_modified_time("raw_transcripts/show/ep.json") > 0
 
 

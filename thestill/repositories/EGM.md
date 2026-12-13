@@ -54,7 +54,7 @@ interfaces, never to a backend class.
   - `public_page_view`, `quote_share`, `connector_day`, `sync_track`, `settings`
   - `audit_log`, `suspended_follow`, `user_directory`, `usage`
   - `transcript_edit`
-- `factory.py:make_user_repository`, `make_search_backend` (PgVectorBackend /
+- `factory.py:make_search_backend` (PgVectorBackend /
   SqliteVecBackend), `make_chunk_writer`, `make_queue_manager`: single-purpose
   factories.
 - `factory.py:ping(config)`: readiness probe. Postgres runs `SELECT 1`;
@@ -122,7 +122,7 @@ concrete classes read or write (taken from their SQL strings).
     `clear_episode_failure(s)`, `clear_episode_failure_for_stages`,
     `update_entity_extraction_status`, `settle_linking_deferred`.
   - Reads: `get_episode`, `get_episodes_by_ids`, `get_episode_by_slug`,
-    `get_episode_by_external_id`, `get_unprocessed_episodes`,
+    `get_episode_by_external_id`,
     `get_all_episodes`, `get_failed_episodes`.
   - Orphan finders: `get_discovered_unqueued_candidates`,
     `get_unqueued_unprocessed_episodes`,

@@ -23,6 +23,13 @@ from thestill.cli import _upsert_enrichment_with_retry, main
 from thestill.models.enrichment import EnrichmentStatus, EntityEnrichment
 from thestill.models.entities import EntityRecord, EntityType
 
+
+def _stored_enrichment(repo, entity_id: str):
+    """The enrichment as production reads it: through ``get_entity_summary``."""
+    summary = repo.get_entity_summary(entity_id)
+    return summary["enrichment"] if summary else None
+
+
 # The middle entity (by id sort order) whose enrichment blows up.
 _BAD_ID = "person:bbb-bad"
 
@@ -80,9 +87,9 @@ def test_bad_entity_does_not_abort_batch(cli_env):
 
     # FM-1: one entity's failure must not kill the run — the entity that
     # sorts AFTER the bad one still got enriched.
-    assert repo.get_enrichment("person:aaa") is not None
-    assert repo.get_enrichment("person:ccc") is not None
-    assert repo.get_enrichment(_BAD_ID) is None  # skipped, left for retry
+    assert _stored_enrichment(repo, "person:aaa") is not None
+    assert _stored_enrichment(repo, "person:ccc") is not None
+    assert _stored_enrichment(repo, _BAD_ID) is None  # skipped, left for retry
 
     # FM-4: the failure is surfaced — non-zero exit + counted in the summary.
     assert result.exit_code == 1

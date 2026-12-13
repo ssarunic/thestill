@@ -86,7 +86,3 @@ class SqliteUserDirectoryRepository(UserDirectoryRepository):
         with connect(self.db_path) as conn:
             rows = conn.execute(f"SELECT id, email FROM users WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()
         return {row["id"]: row["email"] for row in rows}
-
-    def count_admins(self) -> int:
-        with connect(self.db_path) as conn:
-            return conn.execute("SELECT COUNT(*) FROM users WHERE is_admin = 1 AND status = 'active'").fetchone()[0]

@@ -17,9 +17,7 @@ Convert JSON transcript to tidy Markdown format for efficient LLM processing.
 Performs format-only cleanup, no language editing yet.
 """
 
-import json
 import re
-from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from thestill.utils.console import ConsoleOutput
@@ -142,31 +140,3 @@ class TranscriptFormatter:
             lines.append("")  # Blank line between speakers
 
         return "\n".join(lines)
-
-    def format_to_file(self, transcript_json_path: str, output_md_path: str) -> str:
-        """
-        Load JSON transcript and save as formatted Markdown.
-
-        Args:
-            transcript_json_path: Path to JSON transcript
-            output_md_path: Path to save Markdown output
-
-        Returns:
-            The formatted Markdown string
-        """
-        # Load JSON
-        with open(transcript_json_path, "r", encoding="utf-8") as f:
-            transcript_data = json.load(f)
-
-        # Format to Markdown
-        markdown = self.format_transcript(transcript_data)
-
-        # Save to file
-        output_path = Path(output_md_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(output_path, "w", encoding="utf-8") as f:
-            f.write(markdown)
-
-        self.console.success(f"Formatted transcript saved to: {output_path}")
-        return markdown

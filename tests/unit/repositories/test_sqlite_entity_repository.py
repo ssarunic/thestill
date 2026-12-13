@@ -1,7 +1,6 @@
 """Spec #28 §1.2 — entity repository write path round-trip.
 
-Verifies ``insert_mentions``, ``delete_mentions_for_episode``, and
-``count_mentions_for_episode`` against a real SQLite DB built by the
+Verifies ``insert_mentions`` and ``delete_mentions_for_episode`` against a real SQLite DB built by the
 podcast repo's migration block. Resolved mentions, query methods,
 and entity upsert remain stubs (later Phase 1 sub-tasks).
 """
@@ -67,7 +66,7 @@ class TestInsertMentions:
         repo = SqliteEntityRepository(db_path=str(tmp_db))
         n = repo.insert_mentions([_mention(episode_id, 1), _mention(episode_id, 2, "Tesla")])
         assert n == 2
-        assert repo.count_mentions_for_episode(episode_id) == 2
+        assert len(repo.list_pending_mentions(episode_id=episode_id)) == 2
 
         conn = sqlite3.connect(str(tmp_db))
         rows = conn.execute(
@@ -116,8 +115,8 @@ class TestDeleteMentions:
 
         deleted = repo.delete_mentions_for_episode(episode_id)
         assert deleted == 2
-        assert repo.count_mentions_for_episode(episode_id) == 0
-        assert repo.count_mentions_for_episode(other_ep) == 1
+        assert len(repo.list_pending_mentions(episode_id=episode_id)) == 0
+        assert len(repo.list_pending_mentions(episode_id=other_ep)) == 1
 
     def test_delete_on_empty_is_zero(self, seeded):
         tmp_db, episode_id = seeded

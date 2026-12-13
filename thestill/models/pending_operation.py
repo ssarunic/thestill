@@ -63,4 +63,4 @@ class PendingOperation:
     """UTC, tz-aware."""
 
     updated_at: datetime
-    """UTC, tz-aware. Touched on ``update_payload``."""
+    """UTC, tz-aware."""

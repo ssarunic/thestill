@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 
-from thestill.core.queue_manager import QueueManager, TaskStage, TaskStatus, is_idempotent_stage
+from thestill.core.queue_manager import _IDEMPOTENT_STAGES, QueueManager, TaskStage, TaskStatus
 from thestill.models.podcast import Episode, Podcast
 from thestill.repositories.sqlite_podcast_repository import SqlitePodcastRepository
 
@@ -90,7 +90,7 @@ class TestIdempotentPredicate:
         ],
     )
     def test_user_chain_and_feed_are_idempotent(self, stage):
-        assert is_idempotent_stage(stage) is True
+        assert stage in _IDEMPOTENT_STAGES
 
     @pytest.mark.parametrize(
         "stage",
@@ -102,7 +102,7 @@ class TestIdempotentPredicate:
         ],
     )
     def test_entity_branch_is_not_idempotent(self, stage):
-        assert is_idempotent_stage(stage) is False
+        assert stage not in _IDEMPOTENT_STAGES
 
 
 class TestRecoverInterruptedTasks:

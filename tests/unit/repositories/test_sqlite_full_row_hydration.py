@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from thestill.models.podcast import Episode, Podcast, TranscriptLink
+from thestill.models.podcast import Episode, Podcast
 from thestill.repositories.sqlite_podcast_repository import SqlitePodcastRepository
 
 EPISODE_ID = "00000000-0000-0000-0000-0000000000f1"
@@ -54,29 +54,3 @@ def repo(tmp_path):
         )
     )
     return r
-
-
-def test_get_podcast_for_episode_hydrates_full_row(repo):
-    """Previously raised IndexError: partial SELECT vs full _row_to_podcast."""
-    podcast = repo.get_podcast_for_episode(EPISODE_ID)
-    assert podcast is not None
-    assert podcast.title == "Hydration Test Pod"
-    assert podcast.author == "A. Author"  # column the old SELECT omitted
-    assert podcast.explicit is True
-
-
-def test_get_episodes_with_undownloaded_transcript_links_hydrates(repo):
-    """Previously raised IndexError: partial DISTINCT projection vs episode_from_row."""
-    repo.add_transcript_links(
-        EPISODE_ID,
-        [TranscriptLink(url="https://example.com/t.vtt", mime_type="text/vtt")],
-    )
-    rows = repo.get_episodes_with_undownloaded_transcript_links()
-    assert len(rows) == 1
-    episode, links = rows[0]
-    assert episode.id == EPISODE_ID
-    assert episode.title == "Ep One"
-    assert len(links) == 1 and links[0].downloaded_path is None
-    # Marking downloaded empties the pending list.
-    repo.mark_transcript_downloaded(links[0].id, "/tmp/t.vtt")
-    assert repo.get_episodes_with_undownloaded_transcript_links() == []

@@ -200,12 +200,6 @@ class TestListFiles:
         assert [m.size for m in meta_list] == [1, 2, 3, 4, 5]
 
 
-class TestGetSize:
-    def test_get_size_returns_byte_count(self, storage):
-        storage.write_bytes("file.bin", b"abcdef" * 1000)
-        assert storage.get_size("file.bin") == 6000
-
-
 class TestUploadDownload:
     """``upload_file`` / ``download_file`` were promoted to the ABC in
     Phase 2 because audio callers can't portably stream 100 MB files via

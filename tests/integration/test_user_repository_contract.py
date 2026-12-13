@@ -170,16 +170,6 @@ def test_update_region_normalises_lowercase(repo):
     assert repo.update_region("00000000-0000-0000-0000-000000000000", "gb", locked=True) is False
 
 
-def test_update_last_login(repo):
-    u = _mk_user(last_login_at=None)
-    repo.save(u)
-    assert repo.update_last_login(u.id) is True
-    got = repo.get_by_id(u.id)
-    assert got.last_login_at is not None
-    assert got.last_login_at.tzinfo is not None  # tz-aware on both engines
-    assert repo.update_last_login("00000000-0000-0000-0000-000000000000") is False
-
-
 def test_delete(repo):
     u = _mk_user()
     repo.save(u)
@@ -232,13 +222,12 @@ def test_prune_expired_revocations(repo):
 def test_factory_selects_sqlite_by_default(tmp_path):
     from types import SimpleNamespace
 
-    from thestill.repositories.factory import make_user_repository, uses_postgres
+    from thestill.repositories.factory import uses_postgres
 
     db = str(tmp_path / "factory.db")
     SqlitePodcastRepository(db_path=db)
     cfg = SimpleNamespace(database_url="", database_path=db)
     assert uses_postgres(cfg) is False
-    assert make_user_repository(cfg).__class__.__name__ == "SqliteUserRepository"
 
 
 def test_factory_selects_postgres_when_url_set():
@@ -246,8 +235,7 @@ def test_factory_selects_postgres_when_url_set():
         pytest.skip("Postgres not reachable — set TEST_DATABASE_URL")
     from types import SimpleNamespace
 
-    from thestill.repositories.factory import make_user_repository, uses_postgres
+    from thestill.repositories.factory import uses_postgres
 
     cfg = SimpleNamespace(database_url=PG_DSN, database_path="")
     assert uses_postgres(cfg) is True
-    assert make_user_repository(cfg).__class__.__name__ == "PostgresUserRepository"

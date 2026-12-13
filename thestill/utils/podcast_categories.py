@@ -102,20 +102,3 @@ def validate_category(category: Optional[str], subcategory: Optional[str] = None
         return ValidatedCategory(category=category, subcategory=None)
 
     return ValidatedCategory(category=category, subcategory=subcategory)
-
-
-def is_valid_category(category: str) -> bool:
-    """Check if a category name is valid."""
-    return category in VALID_CATEGORIES
-
-
-def is_valid_subcategory(category: str, subcategory: str) -> bool:
-    """Check if a subcategory is valid for the given category."""
-    if category not in VALID_CATEGORIES:
-        return False
-    return subcategory in APPLE_PODCAST_TAXONOMY.get(category, set())
-
-
-def get_subcategories(category: str) -> set[str]:
-    """Get all valid subcategories for a given category."""
-    return APPLE_PODCAST_TAXONOMY.get(category, set())

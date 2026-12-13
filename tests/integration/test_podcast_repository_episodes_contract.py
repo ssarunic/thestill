@@ -204,6 +204,12 @@ def _mk_episode(podcast_id: str, uid: str, n: int = 1, **overrides) -> Episode:
 MISSING_ID = "00000000-0000-0000-0000-000000000000"
 
 
+def _podcast_episodes(h, podcast_id: str) -> list:
+    """One podcast's episodes, newest first, through the live paginated reader."""
+    rows, _ = h.repo.get_all_episodes(podcast_id=podcast_id, limit=1000)
+    return [episode for _, episode in rows]
+
+
 # ---------------------------------------------------------------------------
 # save_episode — insert + idempotent upsert
 # ---------------------------------------------------------------------------
@@ -250,7 +256,7 @@ def test_save_episode_upsert_is_idempotent(h):
     # though the second model object carries a fresh UUID).
     dup = _mk_episode(pid, uid, title="Retitled")
     h.repo.save_episode(dup)
-    episodes = h.repo.get_episodes_by_podcast(rss)
+    episodes = _podcast_episodes(h, pid)
     assert len(episodes) == 1
     assert episodes[0].id == ep.id  # identity stays with the original row
     assert episodes[0].title == "Retitled"
@@ -262,7 +268,7 @@ def test_save_episodes_batch(h):
     pid = _mk_parent(h, uid)
     eps = [_mk_episode(pid, uid, n) for n in (1, 2, 3)]
     h.repo.save_episodes(eps)
-    got = h.repo.get_episodes_by_podcast(f"https://example.com/{uid}/feed.xml")
+    got = _podcast_episodes(h, pid)
     assert len(got) == 3
     # ORDER BY pub_date DESC
     assert [e.external_id for e in got] == [f"e2-{uid}-3", f"e2-{uid}-2", f"e2-{uid}-1"]
@@ -301,7 +307,7 @@ def test_save_refresh_batch(h):
         episode_image_updates=[(pid, existing.external_id, "http://new.example.com/b.png")],
     )
 
-    episodes = h.repo.get_episodes_by_podcast(rss)
+    episodes = _podcast_episodes(h, pid)
     assert len(episodes) == 2
     kept = h.repo.get_episode_by_external_id(rss, existing.external_id)
     assert kept.id == existing.id
@@ -384,26 +390,6 @@ def test_update_episode_image_urls_guarded(h):
     # Guarded no-op: same value again changes nothing.
     assert h.repo.update_episode_image_urls([(ep.id, "https://b.example.com/2.png")]) == 0
     assert h.repo.update_episode_image_urls([]) == 0
-
-
-# ---------------------------------------------------------------------------
-# Pipeline-state queries (unprocessed / unqueued / tasks interplay)
-# ---------------------------------------------------------------------------
-def test_get_unprocessed_episodes_by_state(h):
-    uid = _nonce()
-    pid = _mk_parent(h, uid)
-    discovered = _mk_episode(pid, uid, 1)
-    downloaded = _mk_episode(pid, uid, 2, audio_path=f"{uid}-2.mp3")
-    downsampled = _mk_episode(pid, uid, 3, audio_path=f"{uid}-3.mp3", downsampled_audio_path=f"{uid}-3.wav")
-    h.repo.save_episodes([discovered, downloaded, downsampled])
-
-    got = h.repo.get_unprocessed_episodes("discovered")
-    assert [(p.id, e.id) for p, e in got] == [(pid, discovered.id)]
-    got = h.repo.get_unprocessed_episodes("downloaded")
-    assert [e.id for _, e in got] == [downloaded.id]
-    got = h.repo.get_unprocessed_episodes("downsampled")
-    assert [e.id for _, e in got] == [downsampled.id]
-    assert h.repo.get_unprocessed_episodes("not-a-state") == []
 
 
 def test_discovered_unqueued_vs_task_rows(h):
@@ -715,7 +701,6 @@ def test_get_episode_and_missing_lookups(h):
     assert episode.id == ep.id
     assert h.repo.get_episode(MISSING_ID) is None
     assert h.repo.get_episode_by_external_id(f"https://example.com/{uid}/feed.xml", "e2-nope") is None
-    assert h.repo.get_episodes_by_podcast("https://example.com/none/feed.xml") == []
 
 
 def test_get_episode_by_slug(h):
@@ -776,14 +761,6 @@ def test_transcript_links_download_lifecycle(h):
         ],
     )
 
-    # Both backends hydrate full rows now — the SQLite partial-projection
-    # bug this branch used to document was fixed alongside the PG port.
-    pending = h.repo.get_episodes_with_undownloaded_transcript_links()
-    assert [(e.id, len(ls)) for e, ls in pending] == [(ep.id, 2)]
-    pending = h.repo.get_episodes_with_undownloaded_transcript_links(podcast_id=pid)
-    assert [(e.id, len(ls)) for e, ls in pending] == [(ep.id, 2)]
-    assert h.repo.get_episodes_with_undownloaded_transcript_links(podcast_id=MISSING_ID) == []
-
     links = h.repo.get_transcript_links(ep.id)
     assert h.repo.mark_transcript_downloaded(links[0].id, "external_transcripts/t1.vtt") is True
     assert h.repo.mark_transcript_downloaded(999999999, "nope") is False
@@ -794,7 +771,7 @@ def test_transcript_links_download_lifecycle(h):
     assert downloaded[0].downloaded_path == "external_transcripts/t1.vtt"
 
     h.repo.mark_transcript_downloaded(links[1].id, "external_transcripts/t2.srt")
-    assert h.repo.get_episodes_with_undownloaded_transcript_links() == []
+    assert all(link.downloaded_path for link in h.repo.get_transcript_links(ep.id))
 
 
 # ---------------------------------------------------------------------------

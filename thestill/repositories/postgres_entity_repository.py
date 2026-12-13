@@ -604,15 +604,6 @@ class PostgresEntityRepository(EntityRepository):
             )
         return count
 
-    def count_mentions_for_episode(self, episode_id: str) -> int:
-        """Diagnostic — used by tests and ``thestill status``."""
-        with connect(self.dsn) as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) AS n FROM entity_mentions WHERE episode_id = %s",
-                (episode_id,),
-            ).fetchone()
-        return row["n"] if row else 0
-
     def list_pending_mentions(
         self,
         *,
@@ -1156,15 +1147,6 @@ class PostgresEntityRepository(EntityRepository):
                     now_dt,
                 ),
             )
-
-    def get_enrichment(self, entity_id: str) -> Optional[EntityEnrichment]:
-        """Return the stored enrichment for an entity, or ``None``."""
-        with connect(self.dsn) as conn:
-            row = conn.execute(
-                "SELECT * FROM entity_enrichment WHERE entity_id = %s",
-                (entity_id,),
-            ).fetchone()
-        return _row_to_enrichment(row) if row else None
 
     def get_entity_image_urls(self, entity_ids: Sequence[str]) -> Dict[str, str]:
         ids = [i for i in dict.fromkeys(entity_ids) if i]
@@ -1729,14 +1711,6 @@ class PostgresEntityRepository(EntityRepository):
                 (surface_form, episode_id),
             ).fetchone()
         return _override_row_to_dict(row) if row else None
-
-    def list_overrides(self, *, limit: int = 200) -> List[dict]:
-        with connect(self.dsn) as conn:
-            rows = conn.execute(
-                "SELECT * FROM mention_overrides ORDER BY id DESC LIMIT %s",
-                (limit,),
-            ).fetchall()
-        return [_override_row_to_dict(r) for r in rows]
 
     def get_mention(self, mention_id: int) -> Optional[EntityMention]:
         with connect(self.dsn) as conn:

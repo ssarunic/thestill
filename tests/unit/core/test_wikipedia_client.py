@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from thestill.core.wikipedia_client import NullWikipediaClient, WikipediaClient, _parse_summary_payload
+from thestill.core.wikipedia_client import WikipediaClient, _parse_summary_payload
 from thestill.models.enrichment import EnrichmentUnavailable
 
 
@@ -97,8 +97,3 @@ class TestFetchSummary:
             client.fetch_summary("Elon Musk")
             client.fetch_summary("Elon Musk")
         assert get.call_count == 1
-
-
-class TestNullClient:
-    def test_always_misses(self):
-        assert NullWikipediaClient().fetch_summary("Elon Musk") is None

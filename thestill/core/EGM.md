@@ -26,7 +26,7 @@ Most modules are processors that receive their collaborators: an LLM provider, a
   - `STATE_TO_NEXT_STAGE`, `starting_stage_for`: the stage an episode should (re)start at, given its state.
   - `STAGE_SUCCESSORS`, `get_next_stages`: the stages to enqueue after a given stage.
   - `stages_at_or_before`: the stages in the same branch up to and including a given stage.
-  - `is_feed_scoped_stage`, `is_idempotent_stage`, `is_entity_branch_stage`: stage classification.
+  - `is_feed_scoped_stage`, `is_entity_branch_stage`: stage classification.
   - `ENTITY_BRANCH_STAGES`, `USER_CHAIN_STAGE_VALUES`, `ACTIVE_TASK_STATUSES`, `coalescing_statuses`: stage and status groupings.
 - `queue_manager.py:calculate_backoff`: retry delay of `min(5 * 6**retry_count, 600)` seconds, with ±20% jitter.
 - `queue_manager.py:QueueManager`: SQLite task queue. Its public methods:
@@ -35,7 +35,7 @@ Most modules are processors that receive their collaborators: an LLM provider, a
   - Retry and dead-letter queue (DLQ): `schedule_retry`, `reschedule_without_budget`, `mark_dead`, `get_dead_tasks` (the DLQ listing), `retry_dead_task(s)`, `find_healable_tasks`, `heal_task`.
   - Recovery: `reset_stale_tasks`, `recover_interrupted_tasks`.
   - Queries: `get_task`, `get_tasks_for_episode`, `get_pending_count`, `has_pending_task`, `has_active_task_for_episode`, `has_pending_feed_task`, `episode_unwanted`.
-  - Admin: `cancel_*`, `bump_task`, `get_active_tasks`, `get_queue_stats`, `cleanup_old_tasks`, `sum_duration_by_stage`, `queued_audio_durations`.
+  - Admin: `cancel_*`, `bump_task`, `get_active_tasks`, `get_queue_stats`, `sum_duration_by_stage`, `queued_audio_durations`.
 - `postgres_queue_manager.py:PostgresQueueManager`: Postgres port of `QueueManager` with the same public surface. It imports the stage, status and backoff definitions from `queue_manager` rather than duplicating them.
 - `task_worker.py:TaskWorker`: runs a background thread with an asyncio loop and one poller per `TaskStage`, each limited by its own semaphore. Methods: `start`, `stop`, `is_running`, `get_status`, `is_degraded`, `executor_max_workers`.
 - `task_worker.py:request_process_exit`: sends `SIGTERM` to the worker's own process so the supervisor restarts it.
@@ -68,13 +68,12 @@ Most modules are processors that receive their collaborators: an LLM provider, a
   - Refresh: `refresh_feeds` (returns `RefreshOutcome`; `dry_run=True` fetches but skips the batch save and transcript links), `get_new_episodes`, `repair_episode_images` (returns `ImageRepairOutcome`).
   - Episode state: `mark_episode_downloaded`, `mark_episode_downsampled`, `mark_episode_processed`, `clear_episode_*_path`.
   - Work lists: `get_episodes_to_download`, `get_episodes_to_downsample`, `get_downloaded_episodes`.
-  - Batching: `transaction`.
 - `media_source.py:MediaSource` (abstract base class): `is_valid_url`, `extract_metadata`, `fetch_episodes`, `download_episode`.
 - `media_source.py:RSSMediaSource`: implements `MediaSource` for RSS feeds. Adds:
   - `fetch_rss_content` (conditional GET), `parse_rss`, `fetch_and_parse`.
   - `extract_episode_images`, `extract_episode_audio_urls`, `extract_transcript_links`, `extract_alternate_enclosures`.
 - `media_source.py:YouTubeMediaSource`: implements `MediaSource` for YouTube.
-- `media_source.py:MediaSourceFactory`: picks the source for a URL. Methods: `detect_source`, `get_rss_source`, `get_youtube_source`.
+- `media_source.py:MediaSourceFactory`: picks the source for a URL. Method: `detect_source`.
 - `media_source.py:FetchRSSResult`, `FetchAndParseResult`: results of an RSS fetch and of a fetch plus parse.
 - `refresh_failure.py`:
   - `RefreshFailureKind`: `connectivity`, `remote_transient`, `remote_gone`, `authentication`, `invalid_content`, `security_policy`, `internal`.
@@ -82,10 +81,10 @@ Most modules are processors that receive their collaborators: an LLM provider, a
   - Policy and classification: `decide_refresh_action`, `classify_http_status`, `classify_fetch_exception`, `compute_backoff_interval`, `parse_retry_after`, `error_class_for_failure`, `RefreshPolicySettings`.
   - Result types: `RefreshFailure` (kind, real HTTP status, parsed Retry-After), `RefreshAttemptResult` (one feed refresh; `failure is None` means success), `RefreshDecision` (action plus `disabled_reason`).
   - `resolve_streak_state`: failure-streak bookkeeping shared by both repositories' `record_refresh_failure`. A change of failure kind restarts the streak.
-- `audio_downloader.py:AudioDownloader`: `download_episode`, `delete_audio_file`, `cleanup_old_files`. Raises `DownloadError`.
+- `audio_downloader.py:AudioDownloader`: `download_episode`, `delete_audio_file`. Raises `DownloadError`.
 - `audio_preprocessor.py:AudioPreprocessor`: `downsample_audio`, `preprocess_audio`, `needs_preprocessing`, `delete_downsampled_audio`. Targets 16 kHz, 16-bit, mono.
 - `youtube_downloader.py:YouTubeDownloader`: `extract_playlist_info`, `get_episodes_from_playlist`, `download_episode`.
-- `external_transcript_downloader.py:ExternalTranscriptDownloader`: downloads Podcasting 2.0 `<podcast:transcript>` files. Methods: `download_all_for_episode`, `download_all_pending`.
+- `external_transcript_downloader.py:ExternalTranscriptDownloader`: downloads Podcasting 2.0 `<podcast:transcript>` files. Method: `download_all_for_episode`.
 - Episode-link matchers (spec #87). These modules do no network I/O:
   - `apple_episode_linker.py:match_candidates`, `parse_lookup_window`.
   - `youtube_episode_linker.py:match_candidates`, `match_rule`, `claim_corroborated`.
@@ -126,8 +125,7 @@ Most modules are processors that receive their collaborators: an LLM provider, a
 - `facts_manager.py:FactsManager`: load and save podcast and episode facts as Markdown.
 - `transcript_edits.py:load_effective_transcript`: returns an `EffectiveTranscript`, which is the cleaned sidecar plus the replayed edit op log (spec #110).
 - `transcript_edits.py`, other public symbols: `live_edits`, `EditConflict`, `EditLogUnavailable`, `is_placeholder_speaker`, `unnamed_content_segments`, `clear_cache`.
-- `transcript_formatter.py:TranscriptFormatter`: `format_transcript` and `format_to_file` convert JSON to Markdown.
-- `transcript_parser.py`: `parse_srt`, `parse_vtt`, `parse_json`, `parse_plain_text`, `parse_html`, `load_best_external_transcript`.
+- `transcript_formatter.py:TranscriptFormatter`: `format_transcript` converts JSON to Markdown.
 
 ### Summaries
 
@@ -162,8 +160,8 @@ Most modules are processors that receive their collaborators: an LLM provider, a
 - `entity_relink.py:plan_relink` / `apply_relink`: plan, then apply, a relink of old ReFinED links.
 - `anchor_scan_repair.py:plan_anchor_scan_repair` / `apply_anchor_scan_repair`: plan, then apply, removal of bad anchor-scan mentions.
 - `entity_page_writer.py:EntityPageWriter`: `write_entity_page`, `write_all`.
-- `wikidata_client.py:WikidataClient`: `fetch_p31`, `fetch_superclasses`, `search_entities`, `lookup_entity`, `fetch_facts`, `fetch_labels`. Also `WikidataUnavailable` and `NullWikidataClient`.
-- `wikipedia_client.py:WikipediaClient`: `search_entities`, `fetch_summary`. Also `NullWikipediaClient`.
+- `wikidata_client.py:WikidataClient`: `fetch_p31`, `fetch_superclasses`, `search_entities`, `fetch_facts`, `fetch_labels`. Also `WikidataUnavailable`.
+- `wikipedia_client.py:WikipediaClient`: `search_entities`, `fetch_summary`.
 - `embedding_model.py:EmbeddingModel`: `encode_one`, `encode_batch`, `warmup`, `self_check`, `reload`. Also `centroid_blob`.
 - `chunk_writer.py:ChunkWriter.write_episode` (SQLite) and `postgres_chunk_writer.py:PostgresChunkWriter.write_episode` (pgvector).
 - `chunk_writer.py:drop_short_segments`, `is_indexable_segment_text`: skip segments under `MIN_CHUNK_WORDS` (4).
@@ -175,7 +173,7 @@ Most modules are processors that receive their collaborators: an LLM provider, a
   - Completion: `chat_completion`, `generate_structured`, `generate_structured_cached`.
   - Capabilities: `supports_temperature`, `supports_structured_output`, `supports_prompt_caching`.
   - Info: `health_check`, `get_model_name`, `get_model_display_name`, `get_provider_name`, `get_max_output_tokens`.
-- Implementations: `OpenAIProvider`, `OllamaProvider`, `AnthropicProvider`, `GeminiProvider`, `MistralProvider`. Most add `chat_completion_with_continuation`; all add `chat_completion_streaming`.
+- Implementations: `OpenAIProvider`, `OllamaProvider`, `AnthropicProvider`, `GeminiProvider`, `MistralProvider`.
 - `llm_provider.py:create_llm_provider`, `create_llm_provider_from_config`, `provider_kwargs_from_config`: construct providers.
 - `llm_provider.py:ModelLimits`, `MODEL_CONFIGS`, `get_max_output_tokens`, `DEFAULT_MAX_OUTPUT_TOKENS` (8192): per-model limits.
 

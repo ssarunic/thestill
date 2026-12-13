@@ -201,32 +201,9 @@ class FileStorage(ABC):
 
     # --- Default-implemented helpers -----------------------------------------
 
-    def get_size(self, path: str) -> int:
-        """Convenience wrapper over ``get_metadata``."""
-        return self.get_metadata(path).size
-
     def get_modified_time(self, path: str) -> float:
         """Convenience wrapper over ``get_metadata``. Returns Unix epoch seconds."""
         return self.get_metadata(path).modified_time.timestamp()
-
-    def get_public_url(self, path: str, expires_in: int = 3600) -> Optional[str]:
-        """Return a URL that bypasses the application for retrieval.
-
-        Cloud backends return a presigned URL (e.g. S3 ``generate_presigned_url``)
-        valid for ``expires_in`` seconds. Local returns ``None`` — callers must
-        fall back to streaming the file through the web layer.
-
-        ``expires_in`` is advisory for backends that don't honour it.
-        """
-        return None
-
-    def ensure_directory(self, path: str) -> None:
-        """No-op on cloud (S3 has no real directories); creates dir on local.
-
-        Most write paths already mkdir parents internally. This is here for
-        callers that want to assert a directory exists ahead of time.
-        """
-        # Default: no-op. ``LocalFileStorage`` overrides.
 
     @abstractmethod
     def upload_file(self, local_path: "Path | str", remote_path: str) -> None:

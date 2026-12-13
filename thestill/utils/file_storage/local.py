@@ -168,16 +168,6 @@ class LocalFileStorage(FileStorage):
                 continue
             yield self._metadata_from_path(absolute)
 
-    def get_public_url(self, path: str, expires_in: int = 3600) -> Optional[str]:
-        # Local backend has no presigned URL story — callers fall back to
-        # streaming through the web layer.
-        return None
-
-    def ensure_directory(self, path: str) -> None:
-        # Real mkdir for local; S3 has no notion of directories.
-        target = self._resolve(path)
-        target.mkdir(parents=True, exist_ok=True)
-
     def get_local_path(self, path: str) -> Path:
         # Local backend returns the actual filesystem path — no temp file.
         target = self._resolve(path)

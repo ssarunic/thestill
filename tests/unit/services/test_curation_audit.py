@@ -122,7 +122,7 @@ class TestMentions:
     def test_drop_marks_dropped_stores_override_and_audits(self, world):
         world["curation"].drop_mention(world["mention_id"], actor=ACTOR, reason="ad read")
         assert world["entities"].get_mention(world["mention_id"]).resolution_status.value == "dropped"
-        assert world["entities"].list_overrides()[0]["override_kind"] == "drop"
+        assert world["entities"].lookup_override("Ada", EPISODE_ID)["override_kind"] == "drop"
         action, actor, details = _last(world)
         assert (action, actor) == ("mention.drop", "cli")
         assert details["mention_id"] == world["mention_id"] and details["reason"] == "ad read"

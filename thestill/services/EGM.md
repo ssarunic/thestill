@@ -88,8 +88,8 @@ Callers import every other module by its own path.
   exports the process-wide instance `resolver` (used by
   `web/routes/api_podcasts.py`) and `USER_AGENT` (`Thestill/1.0`).
 - `platform_link_service.py:PlatformLinkService`:
-  `link_podcast(podcast, *, dry_run, force) -> PodcastLinkReport` and
-  `link_all(...)`. Related exports:
+  `link_podcast(podcast, *, dry_run, force) -> PodcastLinkReport`.
+  Related exports:
   - `PodcastLinkOutcome`
   - `PodcastLinkReport`
   - `fetch_website_text`
@@ -101,9 +101,8 @@ Callers import every other module by its own path.
 - `follower_service.py:FollowerService`, by group:
   - Following: `follow(user_id, podcast_id, *, gated=True)`,
     `follow_best_effort`, `unfollow`.
-  - Lookups: `is_following`, `get_followed_podcasts`,
-    `get_follower_count`.
-  - By slug: `follow_by_slug`, `unfollow_by_slug`, `is_following_by_slug`,
+  - Lookups: `is_following`, `get_follower_count`.
+  - By slug: `follow_by_slug`, `unfollow_by_slug`,
     `get_follower_count_by_slug`.
 - Follower errors in `follower_service.py`:
   - `FollowerServiceError`, the base class

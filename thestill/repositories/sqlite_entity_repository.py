@@ -629,15 +629,6 @@ class SqliteEntityRepository(EntityRepository):
             )
         return count
 
-    def count_mentions_for_episode(self, episode_id: str) -> int:
-        """Diagnostic — used by tests and ``thestill status``."""
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) FROM entity_mentions WHERE episode_id = ?",
-                (episode_id,),
-            ).fetchone()
-        return row[0] if row else 0
-
     def list_pending_mentions(
         self,
         *,
@@ -1092,7 +1083,7 @@ class SqliteEntityRepository(EntityRepository):
                 (entity_id, most_discussed_limit),
             ).fetchall()
             # Spec #45 — read enrichment on the connection already open here
-            # rather than via get_enrichment() (which would open another).
+            # rather than through a second call (which would open another).
             enrichment_row = conn.execute(
                 "SELECT * FROM entity_enrichment WHERE entity_id = ?",
                 (entity_id,),
@@ -1303,15 +1294,6 @@ class SqliteEntityRepository(EntityRepository):
                     now_iso,
                 ),
             )
-
-    def get_enrichment(self, entity_id: str) -> Optional[EntityEnrichment]:
-        """Return the stored enrichment for an entity, or ``None``."""
-        with self._get_connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM entity_enrichment WHERE entity_id = ?",
-                (entity_id,),
-            ).fetchone()
-        return _row_to_enrichment(row) if row else None
 
     def get_entity_image_urls(self, entity_ids: Sequence[str]) -> Dict[str, str]:
         ids = [i for i in dict.fromkeys(entity_ids) if i]
@@ -1950,14 +1932,6 @@ class SqliteEntityRepository(EntityRepository):
                 (surface_form, episode_id),
             ).fetchone()
         return dict(row) if row else None
-
-    def list_overrides(self, *, limit: int = 200) -> List[dict]:
-        with self._get_connection() as conn:
-            rows = conn.execute(
-                "SELECT * FROM mention_overrides ORDER BY id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-        return [dict(r) for r in rows]
 
     def get_mention(self, mention_id: int) -> Optional[EntityMention]:
         with self._get_connection() as conn:

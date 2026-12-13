@@ -1670,21 +1670,3 @@ class MediaSourceFactory:
 
         # Default to RSS (handles RSS feeds and Apple Podcasts)
         return self._rss_source
-
-    def get_youtube_source(self) -> YouTubeMediaSource:
-        """
-        Get YouTube source instance.
-
-        Returns:
-            YouTubeMediaSource instance
-        """
-        return self._youtube_source
-
-    def get_rss_source(self) -> RSSMediaSource:
-        """
-        Get RSS source instance.
-
-        Returns:
-            RSSMediaSource instance
-        """
-        return self._rss_source

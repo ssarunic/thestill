@@ -13,7 +13,6 @@ Covers things that don't apply to local:
 - Bucket prefix join logic
 - SSE-S3 default encryption header on writes
 - SSE-KMS encryption header when ``kms_key_id`` is set
-- Presigned URL generation
 - ``delete_batch`` chunking across the 1000-key boundary
 - ``local_copy`` cleans up the temp file on exit
 - ``upload_file`` / ``download_file`` extras
@@ -153,28 +152,6 @@ class TestServerSideEncryption:
         head = raw.head_object(Bucket=_BUCKET, Key="x.txt")
         assert head.get("ServerSideEncryption") == "aws:kms"
         assert head.get("SSEKMSKeyId") == "arn:aws:kms:us-east-1:111122223333:key/abcd-efgh"
-
-
-class TestPresignedUrl:
-    @mock_aws
-    def test_get_public_url_returns_presigned(self):
-        boto3.client("s3", region_name=_REGION).create_bucket(Bucket=_BUCKET)
-        storage = S3FileStorage(bucket=_BUCKET, region=_REGION)
-        storage.write_text("audio/x.mp3", "fake")
-        url = storage.get_public_url("audio/x.mp3", expires_in=600)
-        assert url is not None
-        assert _BUCKET in url
-        # Presigned URLs include AWS signing query params
-        assert "X-Amz-Signature" in url or "Signature" in url
-
-    @mock_aws
-    def test_get_public_url_with_prefix(self):
-        # The presigned URL must reference the FULL key (prefix + path),
-        # not just the relative path.
-        boto3.client("s3", region_name=_REGION).create_bucket(Bucket=_BUCKET)
-        storage = S3FileStorage(bucket=_BUCKET, region=_REGION, prefix="prod")
-        url = storage.get_public_url("audio/x.mp3")
-        assert "prod/audio/x.mp3" in url or "prod%2Faudio%2Fx.mp3" in url
 
 
 class TestDeleteBatchChunking:

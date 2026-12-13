@@ -204,25 +204,6 @@ class SqliteUserRepository(UserRepository):
                 logger.debug("user_region_updated", user_id=user_id, region=normalised, locked=locked)
             return updated
 
-    def update_last_login(self, user_id: str) -> bool:
-        """Update the last_login_at timestamp for a user."""
-        now = datetime.now(timezone.utc)
-
-        with self._get_connection() as conn:
-            cursor = conn.execute(
-                """
-                UPDATE users
-                SET last_login_at = ?
-                WHERE id = ?
-                """,
-                (now.isoformat(), user_id),
-            )
-
-            updated = cursor.rowcount > 0
-            if updated:
-                logger.debug(f"Updated last login for user {user_id}")
-            return updated
-
     # ----- Spec #104: account status and admin flag -----
 
     def apply_status(

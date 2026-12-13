@@ -185,38 +185,6 @@ class TestGeminiUsageLogging:
 
         assert len(self._usage_calls(fake_logger)) == 1
 
-    def test_continuation_logs_each_attempt(self, provider, monkeypatch):
-        p, client = provider
-        fake_logger = MagicMock()
-        monkeypatch.setattr("thestill.core.llm_provider.logger", fake_logger)
-        first = _mock_response("MAX_TOKENS", "part one ")
-        first.usage_metadata = self._usage(candidates=100)
-        second = _mock_response("STOP", "part two")
-        second.usage_metadata = self._usage(candidates=50)
-        client.models.generate_content.side_effect = [first, second]
-
-        text = p.chat_completion_with_continuation(messages=[{"role": "user", "content": "x"}])
-
-        assert text == "part one part two"
-        assert [c.kwargs["output_tokens"] for c in self._usage_calls(fake_logger)] == [100, 50]
-        assert {c.kwargs["call"] for c in self._usage_calls(fake_logger)} == {"chat"}
-
-    def test_stream_logs_usage_from_final_chunk(self, provider, monkeypatch):
-        p, client = provider
-        fake_logger = MagicMock()
-        monkeypatch.setattr("thestill.core.llm_provider.logger", fake_logger)
-        chunk = MagicMock()
-        chunk.text = "hello"
-        chunk.candidates = [MagicMock(finish_reason="STOP")]
-        chunk.usage_metadata = self._usage(candidates=5)
-        client.models.generate_content_stream.return_value = iter([chunk])
-
-        assert p.chat_completion_streaming(messages=[{"role": "user", "content": "x"}]) == "hello"
-
-        (call,) = self._usage_calls(fake_logger)
-        assert call.kwargs["call"] == "stream"
-        assert call.kwargs["output_tokens"] == 5
-
     def test_missing_counts_log_as_zero_and_absent_metadata_logs_nothing(self, provider, monkeypatch):
         p, client = provider
         fake_logger = MagicMock()

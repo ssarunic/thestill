@@ -160,14 +160,6 @@ class TestFollowerServiceFlow:
         """is_following returns False before follow."""
         assert follower_service.is_following(test_user.id, test_podcast.id) is False
 
-    def test_is_following_by_slug(self, follower_service, test_user, test_podcast):
-        """is_following_by_slug works correctly."""
-        assert follower_service.is_following_by_slug(test_user.id, test_podcast.slug) is False
-
-        follower_service.follow_by_slug(test_user.id, test_podcast.slug)
-
-        assert follower_service.is_following_by_slug(test_user.id, test_podcast.slug) is True
-
     def test_unfollow_podcast(self, follower_service, test_user, test_podcast):
         """User can unfollow a podcast."""
         follower_service.follow(test_user.id, test_podcast.id)
@@ -184,7 +176,7 @@ class TestFollowerServiceFlow:
         result = follower_service.unfollow_by_slug(test_user.id, test_podcast.slug)
 
         assert result is True
-        assert follower_service.is_following_by_slug(test_user.id, test_podcast.slug) is False
+        assert follower_service.is_following(test_user.id, test_podcast.id) is False
 
     def test_follow_already_following_raises_error(self, follower_service, test_user, test_podcast):
         """Following an already-followed podcast raises AlreadyFollowingError."""
@@ -207,52 +199,6 @@ class TestFollowerServiceFlow:
         """Following a non-existent podcast by slug raises PodcastNotFoundError."""
         with pytest.raises(PodcastNotFoundError):
             follower_service.follow_by_slug(test_user.id, "nonexistent-slug")
-
-    def test_get_followed_podcasts(self, follower_service, podcast_repo, test_user):
-        """get_followed_podcasts returns all followed podcasts."""
-        # Create multiple podcasts
-        podcast1 = Podcast(
-            id=str(uuid.uuid4()),
-            title="Podcast 1",
-            slug="podcast-1",
-            rss_url="https://test.com/1.xml",
-            description="Podcast 1",
-        )
-        podcast2 = Podcast(
-            id=str(uuid.uuid4()),
-            title="Podcast 2",
-            slug="podcast-2",
-            rss_url="https://test.com/2.xml",
-            description="Podcast 2",
-        )
-        podcast3 = Podcast(
-            id=str(uuid.uuid4()),
-            title="Podcast 3",
-            slug="podcast-3",
-            rss_url="https://test.com/3.xml",
-            description="Podcast 3",
-        )
-        podcast_repo.save(podcast1)
-        podcast_repo.save(podcast2)
-        podcast_repo.save(podcast3)
-
-        # Follow only two
-        follower_service.follow(test_user.id, podcast1.id)
-        follower_service.follow(test_user.id, podcast2.id)
-
-        followed = follower_service.get_followed_podcasts(test_user.id)
-
-        assert len(followed) == 2
-        followed_ids = {p.id for p in followed}
-        assert podcast1.id in followed_ids
-        assert podcast2.id in followed_ids
-        assert podcast3.id not in followed_ids
-
-    def test_get_followed_podcasts_empty(self, follower_service, test_user):
-        """get_followed_podcasts returns empty list when not following any."""
-        followed = follower_service.get_followed_podcasts(test_user.id)
-
-        assert followed == []
 
     def test_get_follower_count(self, follower_service, user_repo, test_podcast):
         """get_follower_count returns correct count."""
@@ -377,28 +323,6 @@ class TestSingleUserModeCompatibility:
 
         assert user1.id == user2.id
         assert user1.id is not None
-
-    def test_single_user_get_followed_podcasts(self, auth_service, follower_service, podcast_repo):
-        """Single-user can retrieve their followed podcasts."""
-        user = auth_service.get_or_create_default_user()
-
-        # Create and follow podcasts
-        podcast1 = Podcast(
-            id=str(uuid.uuid4()), title="P1", slug="p1", rss_url="https://test.com/p1.xml", description="P1"
-        )
-        podcast2 = Podcast(
-            id=str(uuid.uuid4()), title="P2", slug="p2", rss_url="https://test.com/p2.xml", description="P2"
-        )
-        podcast_repo.save(podcast1)
-        podcast_repo.save(podcast2)
-
-        follower_service.follow(user.id, podcast1.id)
-        follower_service.follow(user.id, podcast2.id)
-
-        # Get followed podcasts
-        followed = follower_service.get_followed_podcasts(user.id)
-
-        assert len(followed) == 2
 
 
 class TestPodcastFollowerRepository:
@@ -573,37 +497,6 @@ class TestPodcastFollowerRepository:
         assert len(followers) == 2
         podcast_ids = {f.podcast_id for f in followers}
         assert podcast_ids == {p1.id, p2.id}
-
-    def test_get_by_podcast(self, follower_repo, user_repo, podcast_repo):
-        """get_by_podcast returns all followers for a podcast."""
-        # Create users
-        user1 = User(id=str(uuid.uuid4()), email="bp1@test.com")
-        user2 = User(id=str(uuid.uuid4()), email="bp2@test.com")
-        user3 = User(id=str(uuid.uuid4()), email="bp3@test.com")
-        user_repo.save(user1)
-        user_repo.save(user2)
-        user_repo.save(user3)
-
-        # Create podcasts
-        p1 = Podcast(
-            id=str(uuid.uuid4()), title="FP1", slug="fp1", rss_url="https://test.com/fp1.xml", description="FP1"
-        )
-        p2 = Podcast(
-            id=str(uuid.uuid4()), title="FP2", slug="fp2", rss_url="https://test.com/fp2.xml", description="FP2"
-        )
-        podcast_repo.save(p1)
-        podcast_repo.save(p2)
-
-        # Add followers
-        follower_repo.add(PodcastFollower(user_id=user1.id, podcast_id=p1.id))
-        follower_repo.add(PodcastFollower(user_id=user2.id, podcast_id=p1.id))
-        follower_repo.add(PodcastFollower(user_id=user3.id, podcast_id=p2.id))
-
-        followers = follower_repo.get_by_podcast(p1.id)
-
-        assert len(followers) == 2
-        user_ids = {f.user_id for f in followers}
-        assert user_ids == {user1.id, user2.id}
 
 
 def _make_follower_service_with_inbox(follower_repo, podcast_repo, inbox_service):

@@ -20,11 +20,10 @@ supporting the multi-user shared podcasts architecture.
 """
 
 import sqlite3
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Optional
 
 from structlog import get_logger
 
-from ..models.podcast import Podcast
 from ..models.user import PodcastFollower
 from ..repositories.podcast_follower_repository import PodcastFollowerRepository
 from ..repositories.podcast_repository import PodcastRepository
@@ -229,31 +228,6 @@ class FollowerService:
         """
         return self.follower_repository.exists(user_id, podcast_id)
 
-    def get_followed_podcasts(self, user_id: str) -> List[Podcast]:
-        """
-        Get all podcasts a user follows.
-
-        Args:
-            user_id: ID of the user
-
-        Returns:
-            List of Podcast objects the user follows
-        """
-        # Get followed podcast IDs
-        podcast_ids = self.follower_repository.get_followed_podcast_ids(user_id)
-
-        if not podcast_ids:
-            return []
-
-        # Fetch podcast details
-        podcasts = []
-        for podcast_id in podcast_ids:
-            podcast = self.podcast_repository.get_by_id(podcast_id)
-            if podcast:
-                podcasts.append(podcast)
-
-        return podcasts
-
     def get_follower_count(self, podcast_id: str) -> int:
         """
         Get the number of followers for a podcast.
@@ -307,23 +281,6 @@ class FollowerService:
             raise PodcastNotFoundError(f"Podcast not found: {podcast_slug}")
 
         return self.unfollow(user_id, podcast_id)
-
-    def is_following_by_slug(self, user_id: str, podcast_slug: str) -> bool:
-        """
-        Check if user follows a podcast by slug.
-
-        Args:
-            user_id: ID of the user
-            podcast_slug: Slug of the podcast
-
-        Returns:
-            True if user follows the podcast, False otherwise (including if podcast not found)
-        """
-        podcast_id = self.podcast_repository.resolve_podcast_slug(podcast_slug)
-        if not podcast_id:
-            return False
-
-        return self.is_following(user_id, podcast_id)
 
     def get_follower_count_by_slug(self, podcast_slug: str) -> Optional[int]:
         """

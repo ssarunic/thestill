@@ -189,19 +189,6 @@ class PostgresUserRepository(UserRepository):
                 logger.debug("user_region_updated", user_id=user_id, region=normalised, locked=locked)
             return updated
 
-    def update_last_login(self, user_id: str) -> bool:
-        """Update the last_login_at timestamp for a user."""
-        now = datetime.now(timezone.utc)
-        with connect(self.dsn) as conn:
-            cursor = conn.execute(
-                "UPDATE users SET last_login_at = %s WHERE id = %s",
-                (now, user_id),
-            )
-            updated = cursor.rowcount > 0
-            if updated:
-                logger.debug("Updated last login", user_id=user_id)
-            return updated
-
     def delete(self, user_id: str) -> bool:
         """Delete user by ID."""
         with connect(self.dsn) as conn:

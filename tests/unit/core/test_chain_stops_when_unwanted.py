@@ -67,7 +67,7 @@ def test_running_stage_of_an_unwanted_episode_starts_nothing_further(tmp_path):
         metadata={"run_full_pipeline": True, "initiated_by": "refresh"},
     )
     # Nobody follows the feed (the ban moved the only follow aside).
-    worker._maybe_enqueue_next_stage(task)
+    queue.complete_task(task.id, enqueue_next=worker._chain_successors(task))
     assert _transcribes(queue) == []
 
 
@@ -76,6 +76,6 @@ def test_operator_runs_still_chain(tmp_path):
     task = queue.add_task(
         "00000000-0000-0000-0000-0000000000e1", TaskStage.DOWNSAMPLE, metadata={"run_full_pipeline": True}
     )
-    worker._maybe_enqueue_next_stage(task)
+    queue.complete_task(task.id, enqueue_next=worker._chain_successors(task))
     [transcribe] = _transcribes(queue)
     assert transcribe.status == TaskStatus.PENDING

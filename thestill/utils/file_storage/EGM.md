@@ -17,8 +17,7 @@ adapts the local filesystem to S3 semantics, rather than the other way round.
   `write_text`, `read_bytes`, `write_bytes`, `exists`, `delete`,
   `delete_batch`, `get_metadata`, `list_files(prefix, pattern)`,
   `upload_file(local_path, remote_path)`, `download_file(remote_path, local_path)`,
-  `get_local_path`. Default helpers: `get_size`, `get_modified_time`,
-  `get_public_url` (returns `None`), `ensure_directory` (no-op), and
+  `get_local_path`. Default helpers: `get_modified_time` and
   `local_copy` (context manager that yields `get_local_path`).
 - `base.py:FileMetadata` - frozen dataclass: `path`, `size`, `modified_time`
   (tz-aware UTC), `content_type`, `etag`, and the `modified_timestamp` property.
@@ -31,8 +30,7 @@ adapts the local filesystem to S3 semantics, rather than the other way round.
 - `local.py:LocalFileStorage(base_path)` - filesystem backend anchored at
   `base_path`.
 - `s3.py:S3FileStorage(bucket, region, prefix, endpoint_url, kms_key_id, access_key_id, secret_access_key)` -
-  S3 backend. It overrides `get_public_url` (presigned `get_object` URL) and
-  `local_copy` (deletes its temp file on exit).
+  S3 backend. It overrides `local_copy` (deletes its temp file on exit).
 
 ## Invariants
 
@@ -72,12 +70,12 @@ adapts the local filesystem to S3 semantics, rather than the other way round.
 
 ## Side Effects
 
-- Local disk: `write_*`, `upload_file`, `download_file` and `ensure_directory`
+- Local disk: `write_*`, `upload_file` and `download_file`
   create parent directories and write files under `base_path`. `delete` and
   `delete_batch` unlink files (`local.py:LocalFileStorage`).
 - S3 network calls: `get_object`, `put_object`, `head_object`,
   `delete_object`, `delete_objects`, `list_objects_v2` (paginated),
-  `generate_presigned_url`, plus the transfer manager's `upload_file` and
+  plus the transfer manager's `upload_file` and
   `download_file`, which use multipart above 8 MB (`s3.py:_MULTIPART_THRESHOLD_BYTES`).
 - Every S3 write sends SSE headers: `AES256` by default, or `aws:kms` plus
   `SSEKMSKeyId` when `kms_key_id` is set (`s3.py:S3FileStorage._put_kwargs`).

@@ -1159,22 +1159,6 @@ class EpisodesMixin(CategoryCacheMixin):
     # EpisodeRepository Interface Implementation
     # ============================================================================
 
-    def get_episodes_by_podcast(self, podcast_url: str) -> List[Episode]:
-        """Get all episodes for a podcast."""
-        with connect(self.dsn) as conn:
-            rows = conn.execute(
-                """
-                SELECT e.*
-                FROM episodes e
-                JOIN podcasts p ON e.podcast_id = p.id
-                WHERE p.rss_url = %s
-                ORDER BY e.pub_date DESC NULLS LAST
-                """,
-                (podcast_url,),
-            ).fetchall()
-
-            return [self._row_to_episode(row) for row in rows]
-
     def get_episode(self, episode_id: str) -> Optional[Tuple[Podcast, Episode]]:
         """Get episode by internal UUID (primary key)."""
         with connect(self.dsn) as conn:
@@ -1251,41 +1235,6 @@ class EpisodesMixin(CategoryCacheMixin):
 
             _, id_to_pair = self._category_maps(conn)
             return (self._podcast_from_row_minimal(row, id_to_pair), self._row_to_episode(row))
-
-    def get_unprocessed_episodes(self, state: str) -> List[Tuple[Podcast, Episode]]:
-        """
-        Get episodes in specific processing state.
-
-        The WHERE clauses match the partial state indexes in
-        ``postgres_schema.py`` (same shape as the SQLite partial indexes).
-        """
-        # Map state to SQL condition (matches partial index WHERE clauses)
-        state_conditions = {
-            EpisodeState.DISCOVERED.value: "e.audio_path IS NULL",
-            EpisodeState.DOWNLOADED.value: "e.audio_path IS NOT NULL AND e.downsampled_audio_path IS NULL",
-            EpisodeState.DOWNSAMPLED.value: "e.downsampled_audio_path IS NOT NULL AND e.raw_transcript_path IS NULL",
-            EpisodeState.TRANSCRIBED.value: "e.raw_transcript_path IS NOT NULL AND e.clean_transcript_path IS NULL",
-            EpisodeState.CLEANED.value: "e.clean_transcript_path IS NOT NULL AND e.summary_path IS NULL",
-        }
-
-        condition = state_conditions.get(state)
-        if not condition:
-            logger.warning(f"Unknown processing state: {state}")
-            return []
-
-        with connect(self.dsn) as conn:
-            rows = conn.execute(
-                f"""
-                SELECT {_PODCAST_TUPLE_COLS}
-                FROM episodes e
-                JOIN podcasts p ON e.podcast_id = p.id
-                WHERE {condition}
-                ORDER BY e.pub_date DESC NULLS LAST
-                """
-            ).fetchall()
-
-            _, id_to_pair = self._category_maps(conn)
-            return [(self._podcast_from_row_minimal(row, id_to_pair), self._row_to_episode(row)) for row in rows]
 
     def get_all_episodes(
         self,
@@ -1553,61 +1502,6 @@ class EpisodesMixin(CategoryCacheMixin):
                 (local_path, link_id),
             )
             return cursor.rowcount > 0
-
-    def get_episodes_with_undownloaded_transcript_links(
-        self, podcast_id: Optional[str] = None
-    ) -> List[Tuple[Episode, List[TranscriptLink]]]:
-        """
-        Get episodes that have transcript links not yet downloaded.
-
-        Returns (Episode, undownloaded TranscriptLinks) tuples, newest first.
-        Selects ``e.*`` (the SQLite version projected a partial column list
-        that its own row mapper could not hydrate) via an EXISTS predicate —
-        same result set as the original DISTINCT-over-JOIN.
-        """
-        with connect(self.dsn) as conn:
-            if podcast_id:
-                rows = conn.execute(
-                    """
-                    SELECT e.*
-                    FROM episodes e
-                    WHERE e.podcast_id = %s
-                      AND EXISTS (SELECT 1 FROM episode_transcript_links etl
-                                  WHERE etl.episode_id = e.id AND etl.downloaded_path IS NULL)
-                    ORDER BY e.pub_date DESC NULLS LAST
-                    """,
-                    (podcast_id,),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT e.*
-                    FROM episodes e
-                    WHERE EXISTS (SELECT 1 FROM episode_transcript_links etl
-                                  WHERE etl.episode_id = e.id AND etl.downloaded_path IS NULL)
-                    ORDER BY e.pub_date DESC NULLS LAST
-                    """
-                ).fetchall()
-
-            episodes = [self._row_to_episode(row) for row in rows]
-
-            # Spec #69 Phase 8.5 — one query for every episode's links
-            # instead of one per episode (the external-transcript downloader
-            # can receive hundreds of episodes).
-            links_by_episode: Dict[str, List[TranscriptLink]] = {ep.id: [] for ep in episodes}
-            if episodes:
-                link_rows = conn.execute(
-                    """
-                    SELECT id, episode_id, url, mime_type, language, rel, downloaded_path, created_at
-                    FROM episode_transcript_links
-                    WHERE downloaded_path IS NULL AND episode_id = ANY(%s::uuid[])
-                    """,
-                    ([ep.id for ep in episodes],),
-                ).fetchall()
-                for link_row in link_rows:
-                    links_by_episode[as_str(link_row["episode_id"])].append(self._row_to_transcript_link(link_row))
-
-            return [(ep, links_by_episode[ep.id]) for ep in episodes]
 
     def _row_to_transcript_link(self, row: Dict[str, Any]) -> TranscriptLink:
         """Convert database row to TranscriptLink model."""

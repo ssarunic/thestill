@@ -262,43 +262,6 @@ class AudioDownloader:
             logger.error("error_deleting_audio_file", audio_path=episode.audio_path, error=str(e), exc_info=True)
             return False
 
-    def cleanup_old_files(self, days: int = 30, dry_run: bool = False) -> int:
-        """
-        Remove audio files older than specified days.
-
-        Args:
-            days: Number of days after which files are considered old
-            dry_run: If True, only log what would be deleted without actually deleting
-
-        Returns:
-            Number of files that were deleted (or would be deleted in dry-run mode)
-        """
-        import time
-
-        cutoff_time = time.time() - (days * 24 * 60 * 60)
-
-        removed_count = 0
-        for file_path in self.storage_path.glob("**/*"):
-            if file_path.is_file() and file_path.stat().st_mtime < cutoff_time:
-                if dry_run:
-                    logger.info("would_delete_old_file", filename=file_path.name)
-                    removed_count += 1
-                else:
-                    try:
-                        file_path.unlink()
-                        logger.info("deleted_old_file", filename=file_path.name)
-                        removed_count += 1
-                    except Exception as e:
-                        logger.error("error_removing_file", filepath=str(file_path), error=str(e), exc_info=True)
-
-        if removed_count > 0:
-            if dry_run:
-                logger.info("cleanup_summary", files_count=removed_count, mode="dry_run")
-            else:
-                logger.info("cleanup_completed", files_count=removed_count)
-
-        return removed_count
-
     def _as_storage_relative(self, source_result: str, podcast: Podcast) -> str:
         """Give a source-handled download the same return contract as HTTP ones.
 

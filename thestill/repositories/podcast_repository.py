@@ -827,19 +827,6 @@ class EpisodeRepository(ABC):
         return None
 
     @abstractmethod
-    def get_episodes_by_podcast(self, podcast_url: str) -> List[Episode]:
-        """
-        Get all episodes for a podcast.
-
-        Args:
-            podcast_url: RSS feed URL of the podcast
-
-        Returns:
-            List of episodes for the podcast, ordered by pub_date (newest first)
-        """
-        pass
-
-    @abstractmethod
     def get_episode(self, episode_id: str) -> Optional[tuple[Podcast, Episode]]:
         """
         Get episode by internal UUID (primary key).
@@ -892,32 +879,6 @@ class EpisodeRepository(ABC):
             True if the row transitioned from unpublished to published
             (caller should fan out to follower inboxes); False if the row
             was already published, or if the episode does not exist.
-        """
-        pass
-
-    @abstractmethod
-    def get_unprocessed_episodes(self, state: str) -> List[tuple[Podcast, Episode]]:
-        """
-        Get episodes in specific processing state.
-
-        This method is used to get episodes that need processing at each
-        stage of the pipeline (download, downsample, transcribe, clean).
-
-        Args:
-            state: Processing state to filter by. Valid values:
-                - 'discovered': Has audio_url but no audio_path
-                - 'downloaded': Has audio_path but no downsampled_audio_path
-                - 'downsampled': Has downsampled_audio_path but no raw_transcript_path
-                - 'transcribed': Has raw_transcript_path but no clean_transcript_path
-
-        Returns:
-            List of (Podcast, Episode) tuples matching the state
-
-        Example:
-            # Get all episodes ready for download
-            episodes_to_download = repository.get_unprocessed_episodes('discovered')
-            for podcast, episode in episodes_to_download:
-                download_audio(podcast, episode)
         """
         pass
 

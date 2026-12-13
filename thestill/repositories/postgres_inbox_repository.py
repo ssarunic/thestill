@@ -361,20 +361,6 @@ class PostgresInboxRepository(InboxRepository):
         with connect(self.dsn) as conn:
             return conn.execute("SELECT 1 FROM episodes WHERE id = %s", (episode_id,)).fetchone() is not None
 
-    def count_imports_for_user_since(self, user_id: str, since: datetime) -> int:
-        with connect(self.dsn) as conn:
-            row = conn.execute(
-                """
-                SELECT COUNT(*) AS n
-                  FROM user_episode_inbox
-                 WHERE user_id = %s
-                   AND source IN ('import', 'ad_hoc')
-                   AND delivered_at >= %s
-                """,
-                (user_id, since),
-            ).fetchone()
-            return int(row["n"]) if row else 0
-
     def list_arriving(self, user_id: str, *, limit: int = 5) -> Tuple[List[ArrivingItem], int]:
         if limit <= 0:
             return [], 0

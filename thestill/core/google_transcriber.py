@@ -1651,23 +1651,6 @@ class GoogleCloudTranscriber(Transcriber):
         )
         logger.debug("Saved operation state", operation_id=operation.operation_id)
 
-    def _load_operation(self, operation_id: str) -> Optional[TranscriptionOperation]:
-        """Load operation by id, rehydrating into the Pydantic model.
-
-        Returns ``None`` for missing rows so callers' existence checks keep
-        working unchanged.
-        """
-        if not self.pending_ops_repository:
-            return None
-        op = self.pending_ops_repository.get(operation_id)
-        if op is None:
-            return None
-        try:
-            return TranscriptionOperation.model_validate(op.payload)
-        except Exception as e:
-            logger.warning("Failed to load operation", operation_id=operation_id, error=str(e))
-            return None
-
     def _delete_operation(self, operation_id: str) -> None:
         """Idempotent — the repo's delete swallows missing rows."""
         if not self.pending_ops_repository:

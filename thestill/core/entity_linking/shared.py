@@ -38,8 +38,8 @@ logger = get_logger(__name__)
 class _P31Lookup(Protocol):
     """Structural type matching :class:`thestill.core.wikidata_client.WikidataClient`.
 
-    Lets the resolver accept either the real client or the
-    ``NullWikidataClient`` test stub without an import-time dependency.
+    Lets the resolver accept either the real client or a test stub without
+    an import-time dependency.
     """
 
     def fetch_p31(self, qid: str) -> List[str]: ...

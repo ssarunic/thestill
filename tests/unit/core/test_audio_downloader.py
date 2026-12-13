@@ -4,9 +4,7 @@ Unit tests for AudioDownloader.
 Tests download functionality, error handling, and filename sanitization with mocked dependencies.
 """
 
-import os
 import tempfile
-import time
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -408,134 +406,6 @@ class TestGetFileExtension:
         """Should default to .mp3 if no extension."""
         result = audio_downloader._get_file_extension("/path/to/file")
         assert result == ".mp3"
-
-
-class TestCleanupOldFiles:
-    """Test cleanup_old_files method."""
-
-    def test_cleanup_removes_old_files(self, audio_downloader, temp_storage):
-        """Should remove files older than specified days."""
-        # Create old file
-        old_file = temp_storage / "old_file.mp3"
-        old_file.write_text("old content")
-
-        # Set modification time to 60 days ago
-        old_time = time.time() - (60 * 24 * 60 * 60)
-        os.utime(old_file, (old_time, old_time))
-
-        # Create recent file
-        recent_file = temp_storage / "recent_file.mp3"
-        recent_file.write_text("recent content")
-
-        # Execute cleanup (30 days)
-        audio_downloader.cleanup_old_files(days=30)
-
-        # Verify
-        assert not old_file.exists()
-        assert recent_file.exists()
-
-    def test_cleanup_no_files_removed(self, audio_downloader, temp_storage):
-        """Should not remove recent files."""
-        # Create recent file
-        recent_file = temp_storage / "recent_file.mp3"
-        recent_file.write_text("recent content")
-
-        # Execute cleanup
-        audio_downloader.cleanup_old_files(days=30)
-
-        # Verify
-        assert recent_file.exists()
-
-    def test_cleanup_handles_errors(self, audio_downloader, temp_storage):
-        """Should handle errors gracefully during cleanup."""
-        # Create file
-        test_file = temp_storage / "test.mp3"
-        test_file.write_text("content")
-
-        # Set old time
-        old_time = time.time() - (60 * 24 * 60 * 60)
-        os.utime(test_file, (old_time, old_time))
-
-        # Mock unlink to raise exception
-        with patch.object(Path, "unlink", side_effect=PermissionError("Access denied")):
-            # Should not raise exception
-            audio_downloader.cleanup_old_files(days=30)
-
-        # File still exists because unlink failed
-        assert test_file.exists()
-
-    def test_cleanup_dry_run_mode(self, audio_downloader, temp_storage):
-        """Should preview cleanup without deleting files in dry-run mode."""
-        # Create old file
-        old_file = temp_storage / "old_file.mp3"
-        old_file.write_text("old content")
-
-        # Set modification time to 60 days ago
-        old_time = time.time() - (60 * 24 * 60 * 60)
-        os.utime(old_file, (old_time, old_time))
-
-        # Create recent file
-        recent_file = temp_storage / "recent_file.mp3"
-        recent_file.write_text("recent content")
-
-        # Execute cleanup with dry-run
-        count = audio_downloader.cleanup_old_files(days=30, dry_run=True)
-
-        # Verify - files should still exist
-        assert old_file.exists()
-        assert recent_file.exists()
-        # Should have counted the old file
-        assert count == 1
-
-    def test_cleanup_dry_run_logs_correctly(self, audio_downloader, temp_storage):
-        """Should log correct messages in dry-run mode."""
-        from structlog.testing import capture_logs
-
-        # Create multiple old files
-        old_file1 = temp_storage / "old_file1.mp3"
-        old_file1.write_text("content1")
-        old_file2 = temp_storage / "old_file2.mp3"
-        old_file2.write_text("content2")
-
-        # Set modification time to 60 days ago
-        old_time = time.time() - (60 * 24 * 60 * 60)
-        os.utime(old_file1, (old_time, old_time))
-        os.utime(old_file2, (old_time, old_time))
-
-        # capture_logs is structlog's official test utility — yields
-        # the raw event-dict list, independent of whichever processor
-        # chain or output stream is configured.
-        with capture_logs() as captured:
-            count = audio_downloader.cleanup_old_files(days=30, dry_run=True)
-
-        assert count == 2
-
-        events = {entry.get("event") for entry in captured}
-        assert "would_delete_old_file" in events
-        assert "cleanup_summary" in events
-        filenames = {entry.get("filename") for entry in captured if entry.get("event") == "would_delete_old_file"}
-        assert filenames == {"old_file1.mp3", "old_file2.mp3"}
-        summary = next(e for e in captured if e.get("event") == "cleanup_summary")
-        assert summary.get("files_count") == 2
-
-    def test_cleanup_returns_count(self, audio_downloader, temp_storage):
-        """Should return correct count of deleted files."""
-        # Create 3 old files
-        for i in range(3):
-            old_file = temp_storage / f"old_file{i}.mp3"
-            old_file.write_text(f"content{i}")
-            old_time = time.time() - (60 * 24 * 60 * 60)
-            os.utime(old_file, (old_time, old_time))
-
-        # Execute cleanup
-        count = audio_downloader.cleanup_old_files(days=30)
-
-        # Verify count
-        assert count == 3
-
-        # Verify files are deleted
-        for i in range(3):
-            assert not (temp_storage / f"old_file{i}.mp3").exists()
 
 
 class TestEdgeCases:

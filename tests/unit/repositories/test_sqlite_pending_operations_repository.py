@@ -160,21 +160,6 @@ class TestListByEpisode:
         assert sorted(op.operation_id for op in rows) == ["op-1", "op-2"]
 
 
-class TestUpdatePayload:
-    def test_update_replaces_payload(self, repo):
-        repo.create("u", "elevenlabs", "ep1", {"state": "pending"})
-        repo.update_payload("u", {"state": "polling", "attempts": 3})
-
-        op = repo.get("u")
-        assert op.payload == {"state": "polling", "attempts": 3}
-        # updated_at advances on update
-        assert op.updated_at >= op.created_at
-
-    def test_update_missing_is_silent(self, repo):
-        # No row exists — should be a no-op, not an error.
-        repo.update_payload("ghost", {"state": "wat"})
-
-
 class TestDelete:
     def test_delete_removes_row(self, repo):
         repo.create("d", "elevenlabs", "ep1", {})

@@ -22,7 +22,7 @@ refresh and discovery until at least one user follows it.
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -140,25 +140,6 @@ def test_apple_import_dedup_returns_existing_parent(repo, inbox_repo, queue, use
     # Dedup hit still surfaces the parent so the modal CTA stays useful.
     assert r2.parent_title == "The Daily"
     assert r2.parent_slug == "the-daily"
-
-
-def test_apple_import_increments_user_quota_counter(repo, inbox_repo, queue, user_repo, fake_apple_episode_info):
-    """Each successful import is counted by ``count_imports_for_user_since``,
-    which is the contract future quota enforcement will read off."""
-    alice = _make_user(user_repo, "alice@example.com")
-    svc = _service_with(repo, inbox_repo, queue, fake_apple_episode_info)
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
-
-    assert inbox_repo.count_imports_for_user_since(alice.id, since) == 0
-    svc.import_url(user_id=alice.id, url=_APPLE_URL)
-    assert inbox_repo.count_imports_for_user_since(alice.id, since) == 1
-
-    # Second import by the same user → counter increments.
-    second_url = _APPLE_URL.replace("1000620312000", "1000620312001")
-    info2 = {**fake_apple_episode_info, "trackId": 1000620312001}
-    svc2 = _service_with(repo, inbox_repo, queue, info2)
-    svc2.import_url(user_id=alice.id, url=second_url)
-    assert inbox_repo.count_imports_for_user_since(alice.id, since) == 2
 
 
 def test_apple_import_ingests_full_feed_when_feed_manager_present(

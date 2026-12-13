@@ -36,9 +36,7 @@ from datetime import timezone
 
 import pytest
 
-from thestill.repositories.sqlite_pending_operations_repository import (
-    SqlitePendingOperationsRepository,
-)
+from thestill.repositories.sqlite_pending_operations_repository import SqlitePendingOperationsRepository
 from thestill.repositories.sqlite_podcast_repository import SqlitePodcastRepository
 
 PG_DSN = os.getenv("TEST_DATABASE_URL", "")
@@ -90,9 +88,7 @@ def repo(request, tmp_path):
         pytest.skip("Postgres not reachable — set TEST_DATABASE_URL to include this backend")
     import psycopg
 
-    from thestill.repositories.postgres_pending_operations_repository import (
-        PostgresPendingOperationsRepository,
-    )
+    from thestill.repositories.postgres_pending_operations_repository import PostgresPendingOperationsRepository
     from thestill.repositories.postgres_schema import ensure_schema
 
     ensure_schema(PG_DSN)  # idempotent typed-schema bootstrap
@@ -196,24 +192,6 @@ def test_list_by_episode_filters(repo):
 
     assert sorted(op.operation_id for op in repo.list_by_episode(EP_SHARED)) == ["op-1", "op-2"]
     assert repo.list_by_episode(EP_1) == []
-
-
-# ---------------------------------------------------------------------------
-# update_payload
-# ---------------------------------------------------------------------------
-def test_update_payload_replaces_and_touches_updated_at(repo):
-    repo.create("u", "elevenlabs", EP_1, {"state": "pending"})
-    time.sleep(0.002)
-    repo.update_payload("u", {"state": "polling", "attempts": 3})
-
-    op = repo.get("u")
-    assert op.payload == {"state": "polling", "attempts": 3}
-    assert op.updated_at > op.created_at  # updated_at advances on update
-
-
-def test_update_payload_missing_is_silent(repo):
-    repo.update_payload("ghost", {"state": "wat"})  # no-op, not an error
-    assert repo.get("ghost") is None
 
 
 # ---------------------------------------------------------------------------
