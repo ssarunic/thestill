@@ -217,7 +217,7 @@ In single-user mode `admit` returns every candidate and writes nothing.
 
 A job on the spec #104 periodic runner ([periodic_runner.py](../thestill/core/periodic_runner.py)) every 10 minutes:
 
-1. For each feed with `held` rows and at least one follower, run `admit` over its held episodes, newest first. Admitted ones become `released`, lose `processing_held_at` and are enqueued with `initiated_by="feed-budget-release"`.
+1. For each feed with `held` rows and at least one follower, run `admit` over its held episodes, newest first. Admitted ones become `released`, lose `processing_held_at` and are enqueued with `initiated_by="feed-budget-release"`. That tag joins `TaskWorker._ON_BEHALF` ([task_worker.py:982](../thestill/core/task_worker.py#L982)) in the same change: a released episode runs on a follower's behalf, so it keeps the duration checks of spec #123 (which exempts every tag outside that list) and the stop-chaining check after an unfollow or a ban. A test releases a held episode and asserts both.
 2. Mark held rows older than `hold_max_age_days` `expired` and set `auto_process_excluded` on their episodes.
 
 A feed that lost its last follower releases nothing (spec #63's rule). Its held episodes expire.

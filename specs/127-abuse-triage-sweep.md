@@ -140,7 +140,7 @@ class TriageVerdict(BaseModel):
 
 The provider does not return token counts to the caller, so the cap is set in calls and input size, both known before the call:
 
-- At most `ABUSE_TRIAGE_MAX_LLM_PER_SWEEP` calls per sweep (10) and `ABUSE_TRIAGE_MAX_LLM_PER_DAY` per day (100), counted from `abuse_reviews` rows with a model set in the last 24h.
+- At most `ABUSE_TRIAGE_MAX_LLM_PER_SWEEP` calls per sweep (10) and `ABUSE_TRIAGE_MAX_LLM_PER_DAY` per day (100). The daily figure is an atomic counter, one row per UTC day in `abuse_triage_llm_calls (day, calls)`, incremented before each call, so failed attempts count too. It is not derived from `abuse_reviews`: an open review is updated in place (§6), so ten subjects re-classified in every hourly sweep would be 240 calls behind ten rows.
 - Input capped by §3 (about 4,000 characters of text plus facts), output capped by `max_tokens=400`.
 - Only a changed evidence hash is re-classified.
 
@@ -171,7 +171,7 @@ New table `abuse_reviews`:
 
 One open review per subject (a partial unique index on `(subject_type, subject_id)` where `status = 'open'`). A new sweep with new evidence updates the open row. Housekeeping deletes `superseded` rows after 30 days and rules-only `decided` rows after 180. Labelled rows are kept: they are the eval set.
 
-Three-part pattern as in spec #104: the next free Alembic revision, `postgres_schema.SCHEMA_SQL`, and SQLite `_run_migrations`. A repository with ABC, SQLite and Postgres variants.
+Three-part pattern as in spec #104, for `abuse_reviews` and the `abuse_triage_llm_calls` counter of §5: the next free Alembic revision, `postgres_schema.SCHEMA_SQL`, and SQLite `_run_migrations`. A repository with ABC, SQLite and Postgres variants.
 
 ### 7. Review queue
 
@@ -259,6 +259,7 @@ Docs: `docs/configuration.md` (env vars), `docs/web-server.md` and `specs/02-api
   - A provider error, a refusal, a validation error and a timeout each store a rules-only review with `classifier_error`, and the sweep finishes.
   - Three failures stop classification for that sweep.
   - At the per-sweep and per-day caps no further call is made (the stub counts calls).
+  - The same open subjects, re-classified with new evidence in sweep after sweep, stop at the per-day cap; a failed call counts towards it.
   - An invented `cited_facts` key is dropped.
 - **Injection:** the canary test above, plus eval fixtures where the description argues for `ordinary_listener`: the review still exists, its rules and score are unchanged, and the disagreement flag shows.
 - **Decisions:**
