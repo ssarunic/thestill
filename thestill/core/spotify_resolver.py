@@ -84,7 +84,15 @@ class SpotifyResolutionError(Exception):
 
 
 class SpotifyShowLinkError(SpotifyResolutionError):
-    """The link (perhaps behind a ``spotify.link`` short link) names a show, not an episode."""
+    """The link (perhaps behind a ``spotify.link`` short link) names a show, not an episode.
+
+    ``url`` is the show's canonical ``open.spotify.com`` link, which is what
+    a caller offers to follow (a short link has to be expanded to get it).
+    """
+
+    def __init__(self, message: str, *, url: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.url = url
 
 
 # ---------------------------------------------------------------------------
@@ -1072,7 +1080,8 @@ class SpotifyLinkResolver:
         if kind != "episode":
             raise SpotifyShowLinkError(
                 "This is a Spotify show link, not an episode. To import one episode paste "
-                "its episode link, or follow the show instead."
+                "its episode link, or follow the show instead.",
+                url=_canonical_page_url("show", entity_id),
             )
         meta = self._episode_metadata(entity_id, _canonical_page_url("episode", entity_id))
         logger.info(

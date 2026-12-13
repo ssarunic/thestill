@@ -74,6 +74,7 @@ function ImportEpisodeModalContent({ onClose }: Pick<ImportEpisodeModalProps, 'o
       try {
         await followPodcast(showUrl, 'import_dialog')
         queryClient.invalidateQueries({ queryKey: ['podcasts'] })
+        queryClient.invalidateQueries({ queryKey: ['top-podcasts'] })
         queryClient.invalidateQueries({ queryKey: ['dashboard'] })
         queryClient.invalidateQueries({ queryKey: ['inbox'] })
         setState({ kind: 'followed' })

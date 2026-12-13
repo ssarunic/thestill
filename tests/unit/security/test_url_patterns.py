@@ -256,25 +256,36 @@ class TestSpec87TextScanners:
 
 
 # ---------------------------------------------------------------------------
-# show_link_platform — a whole show, which "import episode" offers to follow
+# show_link_target — a whole show, which "import episode" offers to follow
 # ---------------------------------------------------------------------------
+
+_SPOTIFY_SHOW = "https://open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx"
+_APPLE_SHOW = "https://podcasts.apple.com/us/podcast/the-daily/id1200361736"
 
 
 @pytest.mark.parametrize(
     "url, expected",
     [
-        (
-            "https://open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx?si=POUxtrt0QjyRDmS7zphupQ&utm_source=copy-link",
-            "spotify",
-        ),
-        ("https://open.spotify.com/intl-de/show/0wjYlCNxLDgFUUjZMaP6Dx", "spotify"),
-        ("spotify:show:0wjYlCNxLDgFUUjZMaP6Dx", "spotify"),
+        (f"{_SPOTIFY_SHOW}?si=POUxtrt0QjyRDmS7zphupQ&utm_source=copy-link", ("spotify", _SPOTIFY_SHOW)),
+        ("https://open.spotify.com/intl-de/show/0wjYlCNxLDgFUUjZMaP6Dx", ("spotify", _SPOTIFY_SHOW)),
+        # "add podcast" refuses a URI and a link without a scheme: both become https.
+        ("spotify:show:0wjYlCNxLDgFUUjZMaP6Dx", ("spotify", _SPOTIFY_SHOW)),
+        ("open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx", ("spotify", _SPOTIFY_SHOW)),
         ("https://open.spotify.com/episode/0wjYlCNxLDgFUUjZMaP6Dx", None),
         ("https://spotify.link/abc123", None),  # short link: the resolver expands it
-        ("https://podcasts.apple.com/us/podcast/the-daily/id1200361736", "apple"),
-        ("https://podcasts.apple.com/us/podcast/the-daily/id1200361736?i=1000123456789", None),
-        ("https://www.youtube.com/@lexfridman", "youtube"),
-        ("https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw", "youtube"),
+        (_APPLE_SHOW, ("apple", _APPLE_SHOW)),
+        ("podcasts.apple.com/us/podcast/the-daily/id1200361736", ("apple", _APPLE_SHOW)),
+        (f"{_APPLE_SHOW}?i=1000123456789", None),
+        # "add podcast" only reads podcasts.apple.com itself.
+        ("https://geo.podcasts.apple.com/us/podcast/the-daily/id1200361736", None),
+        ("https://www.youtube.com/@lexfridman", ("youtube", "https://www.youtube.com/@lexfridman")),
+        ("https://www.YouTube.com/@lexfridman/videos", ("youtube", "https://www.youtube.com/@lexfridman")),
+        (
+            "https://m.youtube.com/Channel/UCuAXFkgsw1L7xaCfnd5JJOw",
+            ("youtube", "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw"),
+        ),
+        # "add podcast" cannot follow a legacy /user/ link.
+        ("https://www.youtube.com/user/TEDtalksDirector", None),
         ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", None),
         ("https://youtu.be/dQw4w9WgXcQ", None),
         ("https://evil.example/?next=open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx", None),
@@ -282,7 +293,24 @@ class TestSpec87TextScanners:
         ("", None),
     ],
 )
-def test_show_link_platform(url, expected):
-    from thestill.utils.url_patterns import show_link_platform
+def test_show_link_target(url, expected):
+    from thestill.utils.url_patterns import show_link_target
 
-    assert show_link_platform(url) == expected
+    assert show_link_target(url) == expected
+
+
+def test_show_link_target_gives_a_url_add_podcast_accepts():
+    """The follow target is https and, for YouTube, a shape ``is_youtube_url`` knows."""
+    from urllib.parse import urlparse
+
+    from thestill.utils.url_patterns import is_youtube_url, show_link_target
+
+    for pasted in (
+        "spotify:show:0wjYlCNxLDgFUUjZMaP6Dx",
+        "podcasts.apple.com/us/podcast/the-daily/id1200361736",
+        "https://www.YouTube.com/C/SomeChannel",
+    ):
+        platform, follow_url = show_link_target(pasted)
+        assert urlparse(follow_url).scheme == "https"
+        if platform == "youtube":
+            assert is_youtube_url(follow_url)

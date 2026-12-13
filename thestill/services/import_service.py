@@ -51,7 +51,7 @@ from ..utils.url_patterns import (
     is_apple_podcast_url,
     is_spotify_url,
     is_youtube_url,
-    show_link_platform,
+    show_link_target,
 )
 from ..utils.youtube_errors import describe_youtube_failure
 from .abuse.access_guard import NULL_GUARD, AccessGuard
@@ -118,7 +118,8 @@ _SHOW_LINK_LABELS = {"spotify": "Spotify show", "apple": "Apple Podcasts show", 
 class ShowLinkError(ResolverError):
     """The URL names a whole show (Spotify show, Apple show page, YouTube channel), not one episode.
 
-    Callers can offer to follow ``url`` instead: "add podcast" accepts it.
+    ``url`` is the show's canonical https link, not the pasted text. Callers
+    can offer to follow it instead: "add podcast" accepts it.
     """
 
     def __init__(self, url: str, platform: str, message: Optional[str] = None) -> None:
@@ -822,7 +823,7 @@ class SpotifyResolver:
         try:
             resolved = self._resolver.resolve_episode(url)
         except SpotifyShowLinkError as exc:
-            raise ShowLinkError(url, "spotify", str(exc)) from exc
+            raise ShowLinkError(exc.url or url, "spotify", str(exc)) from exc
         except SpotifyResolutionError as exc:
             raise ResolverError(str(exc)) from exc
         episode = resolved.episode
@@ -1065,9 +1066,10 @@ class ImportService:
         return episode.slug or episode.id, item.podcast.slug or item.podcast.id, state, episode.is_failed
 
     def _resolve(self, url: str) -> CanonicalSource:
-        platform = show_link_platform(url)
-        if platform is not None:
-            raise ShowLinkError(url, platform)
+        show = show_link_target(url)
+        if show is not None:
+            platform, follow_url = show
+            raise ShowLinkError(follow_url, platform)
         for resolver in self._resolvers:
             if resolver.matches(url):
                 try:

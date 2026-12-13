@@ -186,11 +186,16 @@ class TestSpotifyResolverUnit:
 
         short = "https://spotify.link/AbC123"
         resolver = SpotifyResolver(
-            link_resolver=_StubLinkResolver(SpotifyShowLinkError("This is a Spotify show link."))
+            link_resolver=_StubLinkResolver(
+                SpotifyShowLinkError(
+                    "This is a Spotify show link.", url="https://open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx"
+                )
+            )
         )
         with pytest.raises(ShowLinkError) as exc:
             resolver.resolve(short)
-        assert exc.value.url == short
+        # The follow target is the expanded show, not the short link.
+        assert exc.value.url == "https://open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx"
         assert exc.value.platform == "spotify"
         assert str(exc.value) == "This is a Spotify show link."
 

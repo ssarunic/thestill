@@ -324,29 +324,47 @@ def extract_spotify_entity(text: str) -> tuple[str, str] | None:
 # ---------------------------------------------------------------------------
 
 
-def show_link_platform(url: str) -> str | None:
-    """``"spotify"`` / ``"apple"`` / ``"youtube"`` when ``url`` names a whole show, else None.
+def show_link_target(url: str) -> tuple[str, str] | None:
+    """``(platform, follow_url)`` when ``url`` names a whole show, else None.
 
     A show link is one "add podcast" follows but "import episode" cannot use:
-    a Spotify ``/show/<id>``, an Apple show page with no ``?i=`` track id, or a
-    YouTube channel (``/@handle``, ``/channel/…``, ``/c/…``, ``/user/…``). By
-    shape alone, no network; ``spotify.link`` short links are left to the
-    resolver, which expands them.
+    a Spotify ``/show/<id>`` (or ``spotify:show:`` URI), an Apple show page
+    with no ``?i=`` track id, or a YouTube channel (``/@handle``,
+    ``/channel/…``, ``/c/…``). ``platform`` is ``"spotify"``, ``"apple"`` or
+    ``"youtube"``. ``follow_url`` is the canonical https form of the link,
+    which is what "add podcast" is given: it refuses a ``spotify:`` URI and a
+    link without a scheme, so the pasted text is never passed on as it is.
+
+    Only shapes "add podcast" can follow are reported. A legacy YouTube
+    ``/user/<name>`` link and an Apple host other than ``podcasts.apple.com``
+    return None, and the import refuses them as before. By shape alone, no
+    network; ``spotify.link`` short links are left to the resolver, which
+    expands them.
     """
     text = (url or "").strip()
     if not text:
         return None
     spotify = extract_spotify_entity(text)
     if spotify is not None:
-        return "spotify" if spotify[0] == "show" else None
+        kind, entity_id = spotify
+        return ("spotify", f"https://open.spotify.com/show/{entity_id}") if kind == "show" else None
     host = _url_host(text)
-    if host == "podcasts.apple.com" or host.endswith(".podcasts.apple.com"):
-        if APPLE_SHOW_LINK_RE.search(text) and not extract_apple_episode_id(text):
-            return "apple"
+    if host == "podcasts.apple.com":
+        match = APPLE_SHOW_LINK_RE.search(text)
+        if match and not extract_apple_episode_id(text):
+            path = match.group(1)[len("podcasts.apple.com") :]
+            return "apple", f"https://podcasts.apple.com{path}"
         return None
     if host in ("youtube.com", "www.youtube.com", "m.youtube.com"):
-        if YOUTUBE_CHANNEL_RE.search(text) and extract_youtube_video_id(text) is None:
-            return "youtube"
+        match = YOUTUBE_CHANNEL_RE.search(text)
+        if match and extract_youtube_video_id(text) is None:
+            channel = match.group(1)
+            if not channel.startswith("@"):
+                prefix, _, name = channel.partition("/")
+                if prefix.lower() == "user":
+                    return None
+                channel = f"{prefix.lower()}/{name}"
+            return "youtube", f"https://www.youtube.com/{channel}"
     return None
 
 

@@ -95,26 +95,33 @@ def test_post_imports_unsupported_url_returns_400(client):
 
 
 @pytest.mark.parametrize(
-    "url, platform",
+    "url, platform, follow_url",
     [
         (
             "https://open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx?si=POUxtrt0QjyRDmS7zphupQ&utm_source=copy-link",
             "spotify",
+            "https://open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx",
         ),
-        ("https://podcasts.apple.com/us/podcast/the-daily/id1200361736", "apple"),
-        ("https://www.youtube.com/@lexfridman", "youtube"),
+        ("spotify:show:0wjYlCNxLDgFUUjZMaP6Dx", "spotify", "https://open.spotify.com/show/0wjYlCNxLDgFUUjZMaP6Dx"),
+        (
+            "https://podcasts.apple.com/us/podcast/the-daily/id1200361736",
+            "apple",
+            "https://podcasts.apple.com/us/podcast/the-daily/id1200361736",
+        ),
+        ("https://www.youtube.com/@lexfridman", "youtube", "https://www.youtube.com/@lexfridman"),
     ],
 )
-def test_post_imports_show_link_returns_show_link_code(client, app_state, url, platform):
-    """A show link is refused with a code and the URL, so the dialog can offer
-    to follow the show instead; nothing is written or queued."""
+def test_post_imports_show_link_returns_show_link_code(client, app_state, url, platform, follow_url):
+    """A show link is refused with a code and the URL to follow (https, whatever
+    was pasted), so the dialog can offer to follow the show instead; nothing is
+    written or queued."""
     response = client.post("/api/imports", json={"url": url})
 
     assert response.status_code == 400
     detail = response.json()["detail"]
     assert detail["error"] == "show_link"
     assert detail["platform"] == platform
-    assert detail["url"] == url
+    assert detail["url"] == follow_url
     assert "not an episode" in detail["message"]
     assert app_state.queue_manager.get_next_task(stage=TaskStage.TRANSCRIBE) is None
 
