@@ -94,7 +94,7 @@ Spec #122 calls `FeedTrust.tier()` for the budget; this spec calls it for visibi
 
 1. `admin` when `podcasts.public_pages IS TRUE` (an explicit approval, §2).
 2. `chart` when `EXISTS (SELECT 1 FROM top_podcasts t WHERE t.rss_url = p.rss_url)`. This uses `top_podcasts`, not `top_podcast_rankings`, so a show that drops off the chart stays trusted. The match is the same exact `rss_url` join the chart page already uses.
-3. `followed` when the count of **established** followers is at least `feed_trust_min_followers` (default 2). Established means `users.status = 'active'`, account at least `feed_trust_min_account_age_days` old (default 14), and not in probation once spec #125 adds it. The introducer counts, so the default means "one other real person".
+3. `followed` when the count of **established** followers is at least `feed_trust_min_followers` (default 2). Established means `users.status = 'active'`, account at least `feed_trust_min_account_age_days` old (default 14), and not in probation once spec #125 adds it. The introducer counts, so the default means "one other real person". Once spec #125 ships, the count comes from `TrustSignals.independent_followers(podcast_id)` ([125-signup-trust-and-account-farming.md](125-signup-trust-and-account-farming.md) §4), which counts at most one account per signup prefix, and the age check above still applies to each counted account. Without that, two aged accounts on one network would make their own feed public and raise its budget tier in spec #122. Until #125 ships the plain count is used.
 4. Otherwise `none`.
 
 **Stored, not computed per request.** New columns on `podcasts`: `trust_tier text NOT NULL DEFAULT 'none'` and `trust_evaluated_at timestamptz NULL`. `evaluate()` writes them and, when the tier crosses the trusted/untrusted line, sets `visibility_changed_at = now()` (§3) and logs `feed_trust.changed` with `podcast_id`, `old`, `new`.
@@ -241,7 +241,7 @@ Watch after the flip: `public_shell.served status=404` rate, sitemap URL count, 
 
 ## Testing
 
-- **FeedTrust unit:** each tier; the order (approved beats chart beats followed); chart match survives the show leaving `top_podcast_rankings`; suspended, banned, young and (once #125 lands) probation followers do not count; the introducer counts; settings changes take effect.
+- **FeedTrust unit:** each tier; the order (approved beats chart beats followed); chart match survives the show leaving `top_podcast_rankings`; suspended, banned, young and (once #125 lands) probation followers do not count; the introducer counts; settings changes take effect. Once #125 lands, two established followers on one signup prefix count as one and leave the show at `none`.
 - **Re-evaluation:** a second established follow makes a show public and bumps `visibility_changed_at`; an unfollow or a ban takes it back to `none`; the daily sweep promotes a show whose follower aged past the threshold.
 - **Gate:** for both backends, `is_podcast_public` and `list_public_episode_rows` across the 3 × 2 grid of `public_pages` × trusted, in both modes; synthetic is never public. A guard test fails if any repository file contains the literal `public_pages AND NOT`.
 - **Public API and shell** (extend `test_public_api.py`): unvetted show → API 404, shell 404 + `noindex`, absent from sitemap, absent from recent summaries and who-said-what; flipping to vetted or approving makes it appear after cache invalidation.
