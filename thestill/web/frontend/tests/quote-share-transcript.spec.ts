@@ -95,15 +95,61 @@ test('the share dialog is a modal: Escape closes it wherever focus is, and focus
   // mini player or the video layer.
   expect(await dialog.evaluate((el) => el.parentElement?.parentElement === document.body)).toBe(true)
 
-  // A click on the dialog's text takes focus off its buttons; Tab then stays
-  // inside the dialog, and Escape still closes it.
-  await dialog.getByText('The link shows this card').click()
+  // Tab wraps inside the dialog: forward from its last control to its first,
+  // and back from the panel (where a click on the text lands focus) to its last.
+  const copy = dialog.getByRole('button', { name: 'Copy link' })
+  await expect(copy).toBeFocused()
   await page.keyboard.press('Tab')
-  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
   await dialog.getByText('The link shows this card').click()
+  await page.keyboard.press('Shift+Tab')
+  await expect(copy).toBeFocused()
+
+  // Escape closes it even with focus outside the dialog altogether.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(icon).toBeFocused()
   // Nothing behind the dialog was activated.
   await expect(page.getByRole('region', { name: 'Audio player' })).toHaveCount(0)
+})
+
+test('a failed copy shows its message above the dialog, not under its scrim', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error('denied')) },
+    })
+  })
+  await mockEpisodeApi(page, { transcriptSegments: TRANSCRIPT })
+  await page.route(`**/api/podcasts/${PODCAST}/episodes/${EPISODE}/quote-shares`, (route) =>
+    route.fulfill({
+      json: {
+        status: 'ok',
+        shares: [{ id: 'k7m2xq3dpa', segment_id: 2, text: QUOTE, start_seconds: 30, speaker: 'Jim VandeHei' }],
+      },
+    }),
+  )
+  await page.route('**/q/k7m2xq3dpa.png', (route) => route.fulfill({ body: PNG, contentType: 'image/png' }))
+
+  await page.goto(`${EPISODE_PATH}?view=transcript`)
+  await page.getByRole('button', { name: 'Share a quote from Jim VandeHei' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Share this quote' })
+  await dialog.getByRole('button', { name: 'Copy link' }).click()
+
+  const toast = page.getByText('Failed to copy link')
+  await expect(toast).toBeVisible()
+  await expect(dialog).toBeVisible()
+  // The topmost element at the toast's centre is the toast itself (polled:
+  // the toast slides in from off-screen).
+  await expect
+    .poll(() =>
+      toast.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+        return !!top && (el === top || el.contains(top))
+      }),
+    )
+    .toBe(true)
 })

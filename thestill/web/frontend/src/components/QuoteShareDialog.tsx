@@ -101,6 +101,9 @@ function OpenQuoteShareDialog({
       }}
       onKeyDown={(e) => {
         trapTabKey(e, panelRef.current)
+        // Stops the native event too (React listens on the portal's
+        // container, <body>), so the app's window shortcuts (Space plays,
+        // [ and ] seek, ⌘K opens search) do not act on the page behind.
         e.stopPropagation()
       }}
       role="presentation"
