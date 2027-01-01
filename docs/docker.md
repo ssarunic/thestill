@@ -39,8 +39,10 @@ download persists on the mounted volume.
 > WhisperX / Parakeet, so all transcription runs through Dalston.
 > `docker-compose.yml` pins `TRANSCRIPTION_PROVIDER=dalston` and you must
 > set `DALSTON_BASE_URL` in `.env` to a reachable Dalston server. Leaving
-> it unset falls through to `http://localhost:8000` inside the container,
-> which resolves to thestill itself and will fail at the first API call.
+> it unset fails the container at startup: `validate_transcription_provider`
+> raises "TRANSCRIPTION_PROVIDER='dalston' requires DALSTON_BASE_URL to be
+> set" before the server accepts any request, so `docker compose ps` never
+> reaches `(healthy)`.
 
 ```bash
 # On the Pi — create the data directory owned by your host user
