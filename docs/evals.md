@@ -200,8 +200,11 @@ under `data/evaluations/{raw,clean}/` are frozen legacy artifacts.
 
 ## The `entity-linking` rubric (spec #81)
 
-This rubric is the gate for switching `ENTITY_LINKER` from `refined` to
-`live`. It is pairwise, not a score sheet:
+`ENTITY_LINKER` now defaults to `live` (see
+[configuration.md](configuration.md)); this rubric was the gate for that
+switch and remains the regression check for the live linker — run it again
+after changing `ENTITY_LINKING_MODEL`, the candidate-choice prompt, or the
+pass thresholds below. It is pairwise, not a score sheet:
 
 1. for each episode, the live linker decides the same names the pipeline's
    linker already decided (`direct`, `llm_linked` and `unresolvable`

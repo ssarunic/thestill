@@ -206,9 +206,36 @@ healthcheck means failure.
 
 ## 5. Backups
 
+AL2023 minimal ships no cron, so the bootstrap installs a systemd timer
+instead of a crontab entry:
+
 ```bash
-crontab -e
-# 0 3 * * * BACKUP_BUCKET=<bucket> /srv/thestill/backup.sh >> /var/log/thestill-backup.log 2>&1
+cat > /etc/systemd/system/thestill-backup.service <<'EOF'
+[Unit]
+Description=Thestill nightly backup (pg_dump + artifact sync to S3)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=BACKUP_BUCKET=<bucket>
+ExecStart=/srv/thestill/backup.sh
+EOF
+
+cat > /etc/systemd/system/thestill-backup.timer <<'EOF'
+[Unit]
+Description=Run the Thestill backup nightly
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now thestill-backup.timer
 ```
 
 **Restore drill** (target: under an hour, loss bounded by the nightly cadence):
