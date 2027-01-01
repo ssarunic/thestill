@@ -119,12 +119,13 @@ recovering when something needs doing by hand.
 sudo dnf install -y docker jq
 sudo systemctl enable --now docker
 sudo usermod -aG docker ec2-user
-# compose v2 plugin
-DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}
-mkdir -p "$DOCKER_CONFIG/cli-plugins"
-curl -SL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64" \
-  -o "$DOCKER_CONFIG/cli-plugins/docker-compose"
-chmod +x "$DOCKER_CONFIG/cli-plugins/docker-compose"
+# Compose v2 as a CLI plugin, installed system-wide (AL2023 has no compose
+# package) so it is on PATH for both ec2-user and root — the backup systemd
+# service in §5 calls `docker compose` as root.
+sudo install -d /usr/local/lib/docker/cli-plugins
+sudo curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 ```
 
 Fetch the deploy kit (no full checkout needed — the image comes from GHCR):
@@ -210,7 +211,7 @@ AL2023 minimal ships no cron, so the bootstrap installs a systemd timer
 instead of a crontab entry:
 
 ```bash
-cat > /etc/systemd/system/thestill-backup.service <<'EOF'
+sudo tee /etc/systemd/system/thestill-backup.service >/dev/null <<'EOF'
 [Unit]
 Description=Thestill nightly backup (pg_dump + artifact sync to S3)
 After=docker.service
@@ -222,7 +223,7 @@ Environment=BACKUP_BUCKET=<bucket>
 ExecStart=/srv/thestill/backup.sh
 EOF
 
-cat > /etc/systemd/system/thestill-backup.timer <<'EOF'
+sudo tee /etc/systemd/system/thestill-backup.timer >/dev/null <<'EOF'
 [Unit]
 Description=Run the Thestill backup nightly
 
@@ -234,8 +235,8 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-systemctl daemon-reload
-systemctl enable --now thestill-backup.timer
+sudo systemctl daemon-reload
+sudo systemctl enable --now thestill-backup.timer
 ```
 
 **Restore drill** (target: under an hour, loss bounded by the nightly cadence):
